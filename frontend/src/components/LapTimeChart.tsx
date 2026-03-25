@@ -148,9 +148,6 @@ const yDomain = [minTime - padding, maxTime + padding];
         <Typography variant="h6" gutterBottom sx={{ mb: 2, textAlign: 'center' }}>
           Темп гонщиков по кругам
         </Typography>
-        <Typography variant="body2" gutterBottom sx={{ mb: 2, textAlign: 'center', color: 'text.secondary' }}>
-          Гран-при Китай
-        </Typography>
         <ResponsiveContainer width="100%" height={600}>
           <LineChart data={chartData} margin={{ top: 20, right: 40, left: 30, bottom: 40 }}>
             <CartesianGrid strokeDasharray="3 3" />

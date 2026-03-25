@@ -8,11 +8,14 @@ import {
   CircularProgress,
   Alert,
   Stack,
+  Divider,
 } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import RaceSelector from './components/RaceSelector';
 import DriverSelector from './components/DriverSelector';
 import LapTimeChart from './components/LapTimeChart';
-import { getDrivers, getPlotData, reloadData } from './services/api';
+import { getFiles, loadFile, getDrivers, getPlotData } from './services/api';
+import type { RaceFile } from './services/api';
 
 interface PlotData {
   laps: number[];
@@ -20,46 +23,72 @@ interface PlotData {
 }
 
 function App() {
+  const [files, setFiles] = useState<RaceFile[]>([]);
+  const [currentFile, setCurrentFile] = useState<string | null>(null);
   const [drivers, setDrivers] = useState<string[]>([]);
   const [selectedDrivers, setSelectedDrivers] = useState<string[]>([]);
   const [chartData, setChartData] = useState<PlotData | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingFiles, setLoadingFiles] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
 
-  // Загрузка списка гонщиков при старте
-  const loadDriversList = async () => {
+  // Загрузка списка файлов при старте
+  useEffect(() => {
+    const loadFiles = async () => {
+      setLoadingFiles(true);
+      try {
+        const data = await getFiles();
+        setFiles(data.files);
+        if (data.current) {
+          setCurrentFile(data.current);
+          await loadDriversForFile(data.current);
+        } else if (data.files.length > 0) {
+          await handleFileSelect(data.files[0].filename);
+        }
+      } catch (err) {
+        setError('Ошибка загрузки списка файлов');
+        console.error(err);
+      } finally {
+        setLoadingFiles(false);
+      }
+    };
+    loadFiles();
+  }, []);
+
+  const loadDriversForFile = async (filename: string) => {
     try {
+      await loadFile(filename);
       const driversList = await getDrivers();
       const driverNames = driversList.map((d) => d.name);
       setDrivers(driverNames);
-      // По умолчанию выбираем первых 3 гонщиков
-      if (driverNames.length > 0 && selectedDrivers.length === 0) {
-        setSelectedDrivers(driverNames.slice(0, 3));
-      }
+      setSelectedDrivers(driverNames.slice(0, 3));
+      setChartData(null);
+      setError(null);
     } catch (err) {
-      setError('Ошибка загрузки списка гонщиков');
+      setError(`Ошибка загрузки файла ${filename}`);
       console.error(err);
     }
   };
 
-  useEffect(() => {
-    loadDriversList();
-  }, []);
+  const handleFileSelect = async (filename: string) => {
+    if (filename === currentFile) return;
+    setLoading(true);
+    setCurrentFile(filename);
+    await loadDriversForFile(filename);
+    setLoading(false);
+  };
 
-  // Обновление данных
   const handleReload = async () => {
     setReloading(true);
     setError(null);
     try {
-      const result = await reloadData();
-      if (result.status === 'success') {
-        await loadDriversList();
-        setChartData(null);
-        setError(null);
-      } else {
-        setError('Ошибка обновления данных');
-      }
+      await loadFile(currentFile!);
+      const driversList = await getDrivers();
+      const driverNames = driversList.map((d) => d.name);
+      setDrivers(driverNames);
+      setChartData(null);
+      setError(null);
     } catch (err) {
       setError('Ошибка при обновлении данных');
       console.error(err);
@@ -68,7 +97,6 @@ function App() {
     }
   };
 
-  // Построение графика
   const handlePlot = async () => {
     if (selectedDrivers.length === 0) {
       setError('Выберите хотя бы одного гонщика');
@@ -90,30 +118,49 @@ function App() {
   };
 
   return (
-    // Изменяем Container на Box с полной шириной
-    <Box sx={{ width: '100%', minHeight: '100vh', bgcolor: '#f5f5f5', p: 3 }}>
+    <Container maxWidth="xl" sx={{ py: 4 }}>
       <Typography variant="h3" component="h1" gutterBottom align="center">
         Racing Telemetry Dashboard
       </Typography>
       <Typography variant="subtitle1" gutterBottom align="center" color="text.secondary" sx={{ mb: 4 }}>
-        Анализ темпов гонщиков - Гран-при Китай
+        Анализ темпов гонщиков Формулы-1
       </Typography>
 
       <Paper sx={{ p: 3, mb: 3 }}>
-        <Stack direction="row" spacing={3} alignItems="flex-end">
-          <Box sx={{ flex: 2 }}>
+        {/* Блок выбора этапа - сверху */}
+        <Box sx={{ mb: 3 }}>
+          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+            Выберите Гран-при
+          </Typography>
+          <RaceSelector
+            files={files}
+            currentFile={currentFile}
+            onSelect={handleFileSelect}
+            loading={loadingFiles}
+            error={null}
+          />
+        </Box>
+
+        <Divider sx={{ my: 2 }} />
+
+        {/* Блок выбора гонщиков и кнопки */}
+        <Stack direction="row" spacing={3} alignItems="flex-end" flexWrap="wrap">
+          <Box sx={{ flex: 2, minWidth: 300 }}>
+            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+              Выберите гонщиков
+            </Typography>
             <DriverSelector
               drivers={drivers}
               selectedDrivers={selectedDrivers}
               onSelect={setSelectedDrivers}
             />
           </Box>
-          <Box sx={{ display: 'flex', gap: 1 }}>
+          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
             <Button
               variant="outlined"
               size="large"
               onClick={handleReload}
-              disabled={reloading}
+              disabled={reloading || !currentFile}
               startIcon={<RefreshIcon />}
             >
               {reloading ? <CircularProgress size={24} /> : 'Обновить данные'}
@@ -122,13 +169,14 @@ function App() {
               variant="contained"
               size="large"
               onClick={handlePlot}
-              disabled={loading}
+              disabled={loading || drivers.length === 0}
               sx={{ px: 4 }}
             >
               {loading ? <CircularProgress size={24} /> : 'Построить график'}
             </Button>
           </Box>
         </Stack>
+
         {selectedDrivers.length > 0 && (
           <Box sx={{ mt: 2, pt: 1, borderTop: '1px solid #eee' }}>
             <Typography variant="body2" color="text.secondary">
@@ -146,18 +194,21 @@ function App() {
 
       {chartData && (
         <Paper sx={{ p: 3 }}>
+          <Typography variant="h6" gutterBottom>
+            Темп гонщиков по кругам - {currentFile?.replace('.csv', '').replace('темп', '').trim() || ''}
+          </Typography>
           <LapTimeChart data={chartData} selectedDrivers={selectedDrivers} />
         </Paper>
       )}
 
-      {!chartData && !loading && (
+      {!chartData && !loading && drivers.length > 0 && (
         <Paper sx={{ p: 4, textAlign: 'center' }}>
           <Typography color="text.secondary">
             Выберите гонщиков и нажмите "Построить график"
           </Typography>
         </Paper>
       )}
-    </Box>
+    </Container>
   );
 }
 

@@ -2,10 +2,17 @@ import axios from 'axios';
 
 const API_BASE_URL = 'http://localhost:8000/api';
 
+// Экспортируем типы
 export interface Driver {
   name: string;
   best_lap: number;
   best_time: number;
+}
+
+export interface RaceFile {
+  filename: string;
+  name: string;
+  path: string;
 }
 
 export interface RaceData {
@@ -20,6 +27,16 @@ const api = axios.create({
     'Content-Type': 'application/json',
   },
 });
+
+export const getFiles = async (): Promise<{ files: RaceFile[]; current: string | null }> => {
+  const response = await api.get('/files');
+  return response.data;
+};
+
+export const loadFile = async (filename: string): Promise<{ status: string; message: string }> => {
+  const response = await api.post(`/load/${filename}`);
+  return response.data;
+};
 
 export const getDrivers = async (): Promise<Driver[]> => {
   const response = await api.get('/drivers');

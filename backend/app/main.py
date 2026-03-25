@@ -5,7 +5,6 @@ import traceback
 from app.services.data_processor import DataProcessor
 from app.models.schemas import PlotRequest
 import os
-import os
 
 # Создаем экземпляр приложения
 app = FastAPI(title="Racing Telemetry API", version="1.0.0")
@@ -19,33 +18,54 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Путь к файлу с данными
-DATA_FILE = Path(__file__).parent.parent / "data" / "темп.csv"
+# Путь к папке с данными
+DATA_DIR = Path(__file__).parent.parent / "data"
 
-# Глобальная переменная для процессора данных
-processor = None
+# Глобальная переменная для текущего процессора данных
+current_processor = None
+current_file = None
 
 
-def load_data():
-    """Функция для загрузки данных"""
-    global processor
+def load_data(filename: str):
+    """Загружает данные из указанного файла"""
+    global current_processor, current_file
     try:
-        if DATA_FILE.exists():
-            print(f"Файл найден: {DATA_FILE}")
-            processor = DataProcessor(str(DATA_FILE))
-            print(f"✅ Данные загружены: {len(processor.laps)} кругов, {len(processor.drivers)} гонщиков")
-            return True
-        else:
-            print(f"❌ Файл не найден: {DATA_FILE}")
-            return False
+        file_path = DATA_DIR / filename
+        if not file_path.exists():
+            raise FileNotFoundError(f"Файл {filename} не найден")
+
+        print(f"📁 Загрузка файла: {file_path}")
+        current_processor = DataProcessor(str(file_path))
+        current_file = filename
+        print(f"✅ Данные загружены: {len(current_processor.laps)} кругов, {len(current_processor.drivers)} гонщиков")
+        return True
     except Exception as e:
         print(f"❌ Ошибка загрузки данных: {e}")
-        traceback.print_exc()
+        current_processor = None
+        current_file = None
         return False
 
 
-# Загружаем данные при старте
-load_data()
+def get_available_files():
+    """Возвращает список доступных CSV файлов"""
+    files = []
+    for file in DATA_DIR.glob("*.csv"):
+        # Имя файла без расширения, красивое название
+        name = file.stem
+        # Можно преобразовать имя для отображения
+        display_name = name.replace('_', ' ').replace('темп', 'Гран-при').title()
+        files.append({
+            "filename": file.name,
+            "name": display_name,
+            "path": str(file)
+        })
+    return sorted(files, key=lambda x: x['filename'])
+
+
+# Загружаем первый доступный файл при старте
+available_files = get_available_files()
+if available_files:
+    load_data(available_files[0]['filename'])
 
 
 @app.get("/")
@@ -53,47 +73,60 @@ async def root():
     return {"message": "Racing Telemetry API", "status": "running"}
 
 
+@app.get("/api/files")
+async def get_files():
+    """Получить список доступных CSV файлов"""
+    files = get_available_files()
+    return {"files": files, "current": current_file}
+
+
+@app.post("/api/load/{filename}")
+async def load_file(filename: str):
+    """Загрузить указанный файл"""
+    success = load_data(filename)
+    if success:
+        return {"status": "success", "message": f"Загружен файл {filename}", "current": current_file}
+    else:
+        raise HTTPException(status_code=404, detail=f"Файл {filename} не найден или не может быть загружен")
+
+
 @app.get("/api/drivers")
 async def get_drivers():
     """Получить список всех гонщиков с их лучшими кругами"""
-    if processor is None:
+    if current_processor is None:
         raise HTTPException(status_code=500, detail="Данные не загружены")
 
-    drivers_info = processor.get_drivers_info()
+    drivers_info = current_processor.get_drivers_info()
     return {"drivers": drivers_info}
 
 
 @app.get("/api/race-data")
 async def get_race_data():
     """Получить все данные гонки"""
-    if processor is None:
+    if current_processor is None:
         raise HTTPException(status_code=500, detail="Данные не загружены")
 
-    return processor.get_race_data()
+    return current_processor.get_race_data()
 
 
 @app.post("/api/plot-data")
 async def get_plot_data(request: PlotRequest):
     """Получить данные для построения графика по выбранным гонщикам"""
-    if processor is None:
+    if current_processor is None:
         raise HTTPException(status_code=500, detail="Данные не загружены")
 
     if not request.selected_drivers:
         raise HTTPException(status_code=400, detail="Не выбраны гонщики")
 
-    data = processor.get_selected_drivers_data(request.selected_drivers)
+    data = current_processor.get_selected_drivers_data(request.selected_drivers)
     return data
 
 
 @app.post("/api/reload")
 async def reload_data():
-    """Эндпоинт для перезагрузки данных"""
-    global processor
-    try:
-        success = load_data()
+    """Перезагрузить текущий файл"""
+    if current_file:
+        success = load_data(current_file)
         if success:
             return {"message": "Данные успешно перезагружены", "status": "success"}
-        else:
-            raise HTTPException(status_code=500, detail="Ошибка перезагрузки данных")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Ошибка: {str(e)}")
+    return {"message": "Ошибка перезагрузки данных", "status": "error"}, 500
