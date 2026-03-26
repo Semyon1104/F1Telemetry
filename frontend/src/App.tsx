@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Container,
   Typography,
@@ -9,6 +9,10 @@ import {
   Alert,
   Stack,
   Divider,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
 } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import RaceSelector from './components/RaceSelector';
@@ -28,6 +32,7 @@ function App() {
   const [drivers, setDrivers] = useState<string[]>([]);
   const [selectedDrivers, setSelectedDrivers] = useState<string[]>([]);
   const [chartData, setChartData] = useState<PlotData | null>(null);
+  const [chartMode, setChartMode] = useState<'pace' | 'bestLaps'>('pace');
   const [loading, setLoading] = useState(false);
   const [loadingFiles, setLoadingFiles] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -122,9 +127,6 @@ function App() {
       <Typography variant="h3" component="h1" gutterBottom align="center">
         Racing Telemetry Dashboard
       </Typography>
-      <Typography variant="subtitle1" gutterBottom align="center" color="text.secondary" sx={{ mb: 4 }}>
-        Анализ темпов гонщиков Формулы-1
-      </Typography>
 
       <Paper sx={{ p: 3, mb: 3 }}>
         {/* Блок выбора этапа - сверху */}
@@ -143,38 +145,50 @@ function App() {
 
         <Divider sx={{ my: 2 }} />
 
-        {/* Блок выбора гонщиков и кнопки */}
-        <Stack direction="row" spacing={3} alignItems="flex-end" flexWrap="wrap">
-          <Box sx={{ flex: 2, minWidth: 300 }}>
-            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-              Выберите гонщиков
-            </Typography>
-            <DriverSelector
-              drivers={drivers}
-              selectedDrivers={selectedDrivers}
-              onSelect={setSelectedDrivers}
-            />
-          </Box>
-          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-            <Button
-              variant="outlined"
-              size="large"
-              onClick={handleReload}
-              disabled={reloading || !currentFile}
-              startIcon={<RefreshIcon />}
+        {/* Блок выбора гонщиков */}
+        <Box sx={{ mb: 2 }}>
+          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+            Выберите гонщиков
+          </Typography>
+          <DriverSelector
+            drivers={drivers}
+            selectedDrivers={selectedDrivers}
+            onSelect={setSelectedDrivers}
+          />
+        </Box>
+
+        {/* Блок выбора типа графика */}
+        <Box sx={{ mb: 2 }}>
+
+          <FormControl sx={{ minWidth: 220 }} size="small">
+            <Select
+              value={chartMode}
+              onChange={(e) => setChartMode(e.target.value as 'pace' | 'bestLaps')}
             >
-              {reloading ? <CircularProgress size={24} /> : 'Обновить данные'}
-            </Button>
-            <Button
-              variant="contained"
-              size="large"
-              onClick={handlePlot}
-              disabled={loading || drivers.length === 0}
-              sx={{ px: 4 }}
-            >
-              {loading ? <CircularProgress size={24} /> : 'Построить график'}
-            </Button>
-          </Box>
+              <MenuItem value="pace">Гоночный темп</MenuItem>
+              <MenuItem value="bestLaps">Лучшие круги</MenuItem>
+            </Select>
+          </FormControl>
+        </Box>
+
+        {/* Кнопки управления */}
+        <Stack direction="row" spacing={2} justifyContent="flex-end" sx={{ mt: 2 }}>
+          <Button
+            variant="outlined"
+            onClick={handleReload}
+            disabled={reloading || !currentFile}
+            startIcon={<RefreshIcon />}
+          >
+            {reloading ? <CircularProgress size={24} /> : 'Обновить данные'}
+          </Button>
+          <Button
+            variant="contained"
+            onClick={handlePlot}
+            disabled={loading || drivers.length === 0}
+            sx={{ px: 4 }}
+          >
+            {loading ? <CircularProgress size={24} /> : 'Построить'}
+          </Button>
         </Stack>
 
         {selectedDrivers.length > 0 && (
@@ -194,17 +208,14 @@ function App() {
 
       {chartData && (
         <Paper sx={{ p: 3 }}>
-          <Typography variant="h6" gutterBottom>
-            Темп гонщиков по кругам - {currentFile?.replace('.csv', '').replace('темп', '').trim() || ''}
-          </Typography>
-          <LapTimeChart data={chartData} selectedDrivers={selectedDrivers} />
+          <LapTimeChart data={chartData} selectedDrivers={selectedDrivers} chartMode={chartMode} />
         </Paper>
       )}
 
       {!chartData && !loading && drivers.length > 0 && (
         <Paper sx={{ p: 4, textAlign: 'center' }}>
           <Typography color="text.secondary">
-            Выберите гонщиков и нажмите "Построить график"
+            Выберите гонщиков и нажмите "Построить"
           </Typography>
         </Paper>
       )}
