@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import {
   ComposedChart,
   Line,
@@ -30,6 +30,13 @@ interface BestLapData {
 }
 
 type ChartMode = 'pace' | 'bestLaps';
+
+interface AvgPaceData {
+  driver: string;
+  avgTime: number;
+  avgTimeFormatted: string;
+  color: string;
+}
 
 // Базовая цветовая схема для порядка выбора
 const colorPalette = [
@@ -69,7 +76,7 @@ const LineChartTooltip = ({ active, payload, label }: any) => {
         </Typography>
         {payload.map((entry: any, index: number) => (
           <Typography key={index} variant="body2" sx={{ color: entry.color }}>
-            {entry.name11}: {formatTime(entry.value)}
+            {entry.name}: {formatTime(entry.value)}
           </Typography>
         ))}
       </Box>
@@ -80,6 +87,19 @@ const LineChartTooltip = ({ active, payload, label }: any) => {
 
 const LapTimeChart: React.FC<LapTimeChartProps> = ({ data, selectedDrivers, chartMode }) => {
   const chartRef = useRef<HTMLDivElement>(null);
+  const [paceSubMode, setPaceSubMode] = useState<'line' | 'avg'>('line');
+  const [bestLapsSubMode, setBestLapsSubMode] = useState<'bars' | 'stars'>('stars');
+
+  // При переключении основного типа графика возвращаемся к линейному темпу.
+  useEffect(() => {
+    if (chartMode === 'pace') return;
+    setPaceSubMode('line');
+  }, [chartMode]);
+
+  // По умолчанию при выборе "лучшие круги" показываем график со звёздами.
+  useEffect(() => {
+    if (chartMode === 'bestLaps') setBestLapsSubMode('stars');
+  }, [chartMode]);
 
   const handleExportPNG = async () => {
     if (!chartRef.current) return;
@@ -152,6 +172,61 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({ data, selectedDrivers, char
   // Сортируем по времени (от лучшего к худшему)
   bestLapsData.sort((a, b) => a.time - b.time);
 
+  const bestLapNumByDriver = new Map(bestLapsData.map((lap) => [lap.driver, lap.lap]));
+
+  // Считаем средний темп по каждому выбранному гонщику
+  const avgPaceData: AvgPaceData[] = [];
+  selectedDrivers.forEach((driver, index) => {
+    if (!data[driver]) return;
+    const validTimes = (data[driver] as (number | null)[]).filter((t) => t !== null) as number[];
+    if (validTimes.length === 0) return;
+    const sum = validTimes.reduce((acc, t) => acc + t, 0);
+    const avg = sum / validTimes.length;
+    avgPaceData.push({
+      driver,
+      avgTime: avg,
+      avgTimeFormatted: formatTime(avg),
+      color: colorPalette[index % colorPalette.length],
+    });
+  });
+
+  // Лучший средний темп - минимальное время
+  avgPaceData.sort((a, b) => a.avgTime - b.avgTime);
+
+  const computeExpandedDomain = (min: number, max: number, minRange: number): [number, number] => {
+    const range = max - min;
+    if (!isFinite(min) || !isFinite(max)) return ['auto', 'auto'] as any;
+    if (range <= 0) {
+      return [min - minRange / 2, max + minRange / 2];
+    }
+    // Если времена слишком близки, искусственно расширяем домен,
+    // иначе разница в тысячные секунды визуально превращается в "полную" разницу длин.
+    if (range < minRange) {
+      const mid = (min + max) / 2;
+      return [mid - minRange / 2, mid + minRange / 2];
+    }
+    const pad = range * 0.1;
+    return [min - pad, max + pad];
+  };
+
+  const avgBarsDomain: any =
+    selectedDrivers.length <= 3 && avgPaceData.length > 1
+      ? computeExpandedDomain(
+          Math.min(...avgPaceData.map((d) => d.avgTime)),
+          Math.max(...avgPaceData.map((d) => d.avgTime)),
+          0.25
+        )
+      : ['auto', 'auto'];
+
+  const bestBarsDomain: any =
+    selectedDrivers.length <= 3 && bestLapsData.length > 1
+      ? computeExpandedDomain(
+          Math.min(...bestLapsData.map((d) => d.time)),
+          Math.max(...bestLapsData.map((d) => d.time)),
+          0.25
+        )
+      : ['auto', 'auto'];
+
   // Подготовка данных для линейного графика
   const chartData = data.laps.map((lap: number, index: number) => {
     const point: any = { lap };
@@ -207,62 +282,201 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({ data, selectedDrivers, char
           // Линейный график темпов
           <>
             <Typography variant="h6" gutterBottom sx={{ mb: 2, textAlign: 'center' }}>
-              Темп гонщиков по кругам
+              {paceSubMode === 'line' ? 'Темп гонщиков по кругам' : 'Средний темп гонщиков'}
             </Typography>
-            <ResponsiveContainer width="100%" height={600}>
-              <ComposedChart data={chartData} margin={{ top: 20, right: 40, left: 30, bottom: 40 }}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis
-                  dataKey="lap"
-                  label={{ value: 'Номер круга', position: 'insideBottom', offset: -15, fontSize: 12 }}
-                  tick={{ fontSize: 11 }}
-                  interval={Math.floor(data.laps.length / 15)}
-                />
-                <YAxis
-                  tickFormatter={formatTime}
-                  domain={yDomain}
-                  label={{ value: 'Время круга', angle: -90, position: 'insideLeft', offset: -15, fontSize: 12 }}
-                  tick={{ fontSize: 11 }}
-                />
-                <Tooltip content={<LineChartTooltip />} />
-                <Legend
-                  verticalAlign="bottom"
-                  height={60}
-                  wrapperStyle={{
-                    paddingTop: '10px',
-                    fontSize: '12px'
-                  }}
-                  formatter={(value) => {
-                    const index = selectedDrivers.indexOf(value);
-                    const color = colorPalette[index % colorPalette.length];
-                    return (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{
-                          display: 'inline-block',
-                          width: '12px',
-                          height: '12px',
-                          backgroundColor: color,
-                          borderRadius: '2px'
-                        }} />
-                        {value}
-                      </span>
-                    );
-                  }}
-                />
-                {selectedDrivers.map((driver, index) => (
-                  <Line
-                    key={driver}
-                    type="monotone"
-                    dataKey={driver}
-                    stroke={colorPalette[index % colorPalette.length]}
-                    strokeWidth={2.5}
-                    dot={{ r: 3.5, fill: colorPalette[index % colorPalette.length] }}
-                    activeDot={{ r: 7, fill: colorPalette[index % colorPalette.length], stroke: 'white', strokeWidth: 2 }}
-                    connectNulls={false}
+            {paceSubMode === 'line' ? (
+              <ResponsiveContainer width="100%" height={600}>
+                <ComposedChart data={chartData} margin={{ top: 20, right: 40, left: 30, bottom: 40 }}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis
+                    dataKey="lap"
+                    label={{ value: 'Номер круга', position: 'insideBottom', offset: -15, fontSize: 12 }}
+                    tick={{ fontSize: 11 }}
+                    interval={Math.floor(data.laps.length / 15)}
                   />
-                ))}
-              </ComposedChart>
-            </ResponsiveContainer>
+                  <YAxis
+                    tickFormatter={formatTime}
+                    domain={yDomain}
+                    label={{ value: 'Время круга', angle: -90, position: 'insideLeft', offset: -15, fontSize: 12 }}
+                    tick={{ fontSize: 11 }}
+                  />
+                  <Tooltip content={<LineChartTooltip />} />
+                  <Legend
+                    verticalAlign="bottom"
+                    height={60}
+                    wrapperStyle={{
+                      paddingTop: '10px',
+                      fontSize: '12px'
+                    }}
+                    formatter={(value) => {
+                      const index = selectedDrivers.indexOf(value);
+                      const color = colorPalette[index % colorPalette.length];
+                      return (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                          <span style={{
+                            display: 'inline-block',
+                            width: '12px',
+                            height: '12px',
+                            backgroundColor: color,
+                            borderRadius: '2px'
+                          }} />
+                          {value}
+                        </span>
+                      );
+                    }}
+                  />
+                  {selectedDrivers.map((driver, index) => (
+                    <Line
+                      key={driver}
+                      type="monotone"
+                      dataKey={driver}
+                      stroke={colorPalette[index % colorPalette.length]}
+                      strokeWidth={2.5}
+                      dot={{ r: 3.5, fill: colorPalette[index % colorPalette.length] }}
+                      activeDot={{ r: 7, fill: colorPalette[index % colorPalette.length], stroke: 'white', strokeWidth: 2 }}
+                      connectNulls={false}
+                    />
+                  ))}
+                </ComposedChart>
+              </ResponsiveContainer>
+            ) : (
+              // Диаграмма среднего темпа по гонщикам
+              <>
+                <ResponsiveContainer width="100%" height={500}>
+                  <ComposedChart
+                    data={avgPaceData}
+                    layout="vertical"
+                    margin={{ top: 20, right: 80, left: 80, bottom: 70 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis
+                      type="number"
+                      tickFormatter={formatTime}
+                      label={{
+                        value: 'Средний темп',
+                        position: 'bottom',
+                        offset: 25,
+                        fontSize: 12,
+                      }}
+                      tickCount={6}
+                      minTickGap={30}
+                      domain={avgBarsDomain}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="driver"
+                      tick={{ fontSize: 12, fontWeight: 'bold' }}
+                      width={70}
+                      interval={0}
+                      minTickGap={0}
+                    />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (active && payload && payload.length) {
+                          const d = payload[0].payload as AvgPaceData;
+                          return (
+                            <Box sx={{ bgcolor: 'white', p: 1.5, border: '1px solid #ccc', borderRadius: 1, boxShadow: 1 }}>
+                              <Typography variant="body2" fontWeight="bold">
+                                {d.driver}
+                              </Typography>
+                              <Typography variant="body2">
+                                Время в среднем: {d.avgTimeFormatted}
+                              </Typography>
+                            </Box>
+                          );
+                        }
+                        return null;
+                      }}
+                    />
+                    <Bar dataKey="avgTime" name="Средний темп" barSize={40}>
+                      {avgPaceData.map((entry) => (
+                        <Cell key={`avg-cell-${entry.driver}`} fill={entry.color} />
+                      ))}
+                    </Bar>
+                  </ComposedChart>
+                </ResponsiveContainer>
+
+                {/* Легенда как в блоке "лучшие круги" */}
+                {avgPaceData.length > 0 && (
+                  <Box
+                    sx={{
+                      width: '100%',
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                      gap: 1.5,
+                      mt: 3,
+                      pt: 1,
+                      borderTop: '1px solid',
+                      borderColor: 'divider',
+                    }}
+                  >
+                    {avgPaceData.map((item) => (
+                      <Box
+                        key={item.driver}
+                        sx={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 1,
+                          px: 1.5,
+                          py: 0.5,
+                          borderRadius: 1,
+                          bgcolor: `${item.color}10`,
+                          border: `1px solid ${item.color}30`,
+                        }}
+                      >
+                        <Box
+                          sx={{
+                            width: 12,
+                            height: 12,
+                            backgroundColor: item.color,
+                            borderRadius: '2px',
+                            flex: '0 0 auto',
+                          }}
+                        />
+                        <Typography variant="caption" sx={{ fontWeight: 'medium', fontSize: '0.75rem' }}>
+                          {item.driver}
+                        </Typography>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
+                          ({item.avgTimeFormatted})
+                        </Typography>
+                      </Box>
+                    ))}
+                  </Box>
+                )}
+              </>
+            )}
+
+            {/* Переключатель под графиком темпа */}
+            <Box sx={{ mt: 2, display: 'flex', justifyContent: 'center' }}>
+              <Box
+                sx={{
+                  display: 'flex',
+                  gap: 1,
+                  p: 0.5,
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  borderRadius: 1,
+                  bgcolor: 'background.paper',
+                }}
+              >
+                <Button
+                  size="small"
+                  variant={paceSubMode === 'line' ? 'contained' : 'text'}
+                  onClick={() => setPaceSubMode('line')}
+                >
+                  График темпа
+                </Button>
+                <Button
+                  size="small"
+                  variant={paceSubMode === 'avg' ? 'contained' : 'text'}
+                  onClick={() => setPaceSubMode('avg')}
+                >
+                  Средний темп
+                </Button>
+              </Box>
+            </Box>
           </>
         ) : (
           // Гистограмма лучших кругов
@@ -273,69 +487,125 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({ data, selectedDrivers, char
 
             {bestLapsData.length > 0 ? (
               <>
-                <ResponsiveContainer width="100%" height={500}>
-                  <ComposedChart
-                    data={bestLapsData}
-                    layout="vertical"
-                    margin={{ top: 20, right: 80, left: 80, bottom: 70 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis
-                      type="number"
-                      tickFormatter={formatTime}
-                      label={{
-                        value: 'Время круга',
-                        position: 'bottom',
-                        offset: 25,
-                        fontSize: 12
-                      }}
-                      interval="preserveStartEnd"
-                      minTickGap={30}
-                      ticks={bestLapsTickTimes}
-                      tickCount={bestLapsTickTimes ? undefined : Math.min(6, bestLapsUniqueTimes.length)}
-                      domain={['auto', 'auto']}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="driver"
-                      tick={{ fontSize: 12, fontWeight: 'bold' }}
-                      width={70}
-                      interval={0}
-                      minTickGap={0}
-                      ticks={bestLapsTickDrivers}
-                    />
-                    <Tooltip
-                      content={({ active, payload }) => {
-                        if (active && payload && payload.length) {
-                          const data = payload[0].payload;
-                          return (
-                            <Box sx={{ bgcolor: 'white', p: 1.5, border: '1px solid #ccc', borderRadius: 1, boxShadow: 1 }}>
-                              <Typography variant="body2" fontWeight="bold">
-                                {data.driver}
-                              </Typography>
-                              <Typography variant="body2">
-                                Круг: {data.lap}
-                              </Typography>
-                              <Typography variant="body2" sx={{ color: data.color, fontWeight: 'bold' }}>
-                                Время: {data.timeFormatted}
-                              </Typography>
-                            </Box>
-                          );
-                        }
-                        return null;
-                      }}
-                    />
-                    <Bar
-                      dataKey="time"
-                      name="Лучший круг"
-                      barSize={40}
+                {bestLapsSubMode === 'bars' ? (
+                  <ResponsiveContainer width="100%" height={500}>
+                    <ComposedChart
+                      data={bestLapsData}
+                      layout="vertical"
+                      margin={{ top: 20, right: 80, left: 80, bottom: 70 }}
                     >
-                      {bestLapsData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                      ))}
-                    </Bar>
-                  </ComposedChart>
-                </ResponsiveContainer>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis
+                        type="number"
+                        tickFormatter={formatTime}
+                        label={{
+                          value: 'Время круга',
+                          position: 'bottom',
+                          offset: 25,
+                          fontSize: 12
+                        }}
+                        interval="preserveStartEnd"
+                        minTickGap={30}
+                        ticks={bestLapsTickTimes}
+                        tickCount={bestLapsTickTimes ? undefined : Math.min(6, bestLapsUniqueTimes.length)}
+                      domain={bestBarsDomain}
+                      />
+                      <YAxis
+                        type="category"
+                        dataKey="driver"
+                        tick={{ fontSize: 12, fontWeight: 'bold' }}
+                        width={70}
+                        interval={0}
+                        minTickGap={0}
+                        ticks={bestLapsTickDrivers}
+                      />
+                      <Tooltip
+                        content={({ active, payload }) => {
+                          if (active && payload && payload.length) {
+                            const data = payload[0].payload;
+                            return (
+                              <Box sx={{ bgcolor: 'white', p: 1.5, border: '1px solid #ccc', borderRadius: 1, boxShadow: 1 }}>
+                                <Typography variant="body2" fontWeight="bold">
+                                  {data.driver}
+                                </Typography>
+                                <Typography variant="body2">
+                                  Круг: {data.lap}
+                                </Typography>
+                                <Typography variant="body2" sx={{ color: data.color, fontWeight: 'bold' }}>
+                                  Время: {data.timeFormatted}
+                                </Typography>
+                              </Box>
+                            );
+                          }
+                          return null;
+                        }}
+                      />
+                      <Bar
+                        dataKey="time"
+                        name="Лучший круг"
+                        barSize={40}
+                      >
+                        {bestLapsData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.color} />
+                        ))}
+                      </Bar>
+                    </ComposedChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <ResponsiveContainer width="100%" height={600}>
+                    <ComposedChart
+                      data={chartData}
+                      margin={{ top: 20, right: 40, left: 30, bottom: 40 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis
+                        dataKey="lap"
+                        label={{ value: 'Номер круга', position: 'insideBottom', offset: -15, fontSize: 12 }}
+                        tick={{ fontSize: 11 }}
+                        interval={Math.floor(data.laps.length / 15)}
+                      />
+                      <YAxis
+                        tickFormatter={formatTime}
+                        domain={yDomain}
+                        label={{ value: 'Время круга', angle: -90, position: 'insideLeft', offset: -15, fontSize: 12 }}
+                        tick={{ fontSize: 11 }}
+                      />
+                      <Tooltip content={<LineChartTooltip />} />
+                      {selectedDrivers.map((driver, index) => {
+                        const color = colorPalette[index % colorPalette.length];
+                        const bestLapNum = bestLapNumByDriver.get(driver);
+
+                        return (
+                          <Line
+                            key={driver}
+                            type="monotone"
+                            dataKey={driver}
+                            stroke={color}
+                            strokeWidth={2.5}
+                            connectNulls={false}
+                            dot={(dotProps: any) => {
+                              const lap = dotProps?.payload?.lap;
+                              if (bestLapNum === undefined || lap !== bestLapNum) return null;
+                              const { cx, cy } = dotProps;
+                              if (typeof cx !== 'number' || typeof cy !== 'number') return null;
+
+                              return (
+                                <g transform={`translate(${cx},${cy}) scale(1.25)`}>
+                                  <polygon
+                                    points="0,-8 2.35,-2.4 8,-2.35 3.2,1.4 4.8,7.8 0,4.8 -4.8,7.8 -3.2,1.4 -8,-2.35 -2.35,-2.4"
+                                    fill={color}
+                                    stroke="white"
+                                    strokeWidth={1.5}
+                                  />
+                                </g>
+                              );
+                            }}
+                          />
+                        );
+                      })}
+                    </ComposedChart>
+                  </ResponsiveContainer>
+                )}
 
                 {/* Отдельная легенда под графиком */}
                 <Box
@@ -383,6 +653,36 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({ data, selectedDrivers, char
                       </Typography>
                     </Box>
                   ))}
+                </Box>
+
+                {/* Переключатель вида отображения (лучшие круги <-> темп со звёздами) */}
+                <Box sx={{ mt: 2, display: 'flex', justifyContent: 'center' }}>
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      gap: 1,
+                      p: 0.5,
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      borderRadius: 1,
+                      bgcolor: 'background.paper',
+                    }}
+                  >
+                    <Button
+                      size="small"
+                      variant={bestLapsSubMode === 'bars' ? 'contained' : 'text'}
+                      onClick={() => setBestLapsSubMode('bars')}
+                    >
+                      Диаграмма лучших кругов
+                    </Button>
+                    <Button
+                      size="small"
+                      variant={bestLapsSubMode === 'stars' ? 'contained' : 'text'}
+                      onClick={() => setBestLapsSubMode('stars')}
+                    >
+                      Лучшие круги
+                    </Button>
+                  </Box>
                 </Box>
               </>
             ) : (

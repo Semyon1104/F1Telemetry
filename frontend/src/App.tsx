@@ -125,7 +125,7 @@ function App() {
   return (
     <Container maxWidth="xl" sx={{ py: 4 }}>
       <Typography variant="h3" component="h1" gutterBottom align="center">
-        Racing Telemetry Dashboard
+        F1Party
       </Typography>
 
       <Paper sx={{ p: 3, mb: 3 }}>
@@ -161,9 +161,11 @@ function App() {
         <Box sx={{ mb: 2 }}>
 
           <FormControl sx={{ minWidth: 220 }} size="small">
+            <InputLabel>Тип графика</InputLabel>
             <Select
               value={chartMode}
               onChange={(e) => setChartMode(e.target.value as 'pace' | 'bestLaps')}
+              label="Тип графика"
             >
               <MenuItem value="pace">Гоночный темп</MenuItem>
               <MenuItem value="bestLaps">Лучшие круги</MenuItem>
