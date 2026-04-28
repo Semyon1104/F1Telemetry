@@ -32,7 +32,7 @@ def parse_qualifying(pdf_path: Path):
                                 'Q3_Time': row[13].strip() if len(row) > 13 else '',
                             })
     except Exception as e:
-        print(f"   ❌ Ошибка парсинга {pdf_path}: {e}")
+        print(f"   [ERROR] Ошибка парсинга {pdf_path}: {e}")
         return None
 
     return pd.DataFrame(data)
@@ -41,12 +41,12 @@ def parse_qualifying(pdf_path: Path):
 def save_qualifying_csv(df: pd.DataFrame, output_path: Path):
     """Сохраняет результаты квалификации в CSV"""
     if df is None or df.empty:
-        print(f"   ❌ Нет данных для сохранения: {output_path}")
+        print(f"   [ERROR] Нет данных для сохранения: {output_path}")
         return False
 
     df = df.replace(['', None, ' '], pd.NA)
     df.to_csv(output_path, index=False, encoding='utf-8-sig')
-    print(f"   ✅ CSV сохранён: {output_path.name}")
+    print(f"   [OK] CSV сохранён: {output_path.name}")
     print(f"      Записей: {len(df)}")
     return True
 
@@ -57,7 +57,7 @@ def process_all_qualifying_files(data_dir: Path):
     folders_to_check = ['qualifying', 'sprint qualifying']
 
     print(f"\n{'=' * 60}")
-    print(f"🔍 ПОИСК ФАЙЛОВ КВАЛИФИКАЦИИ")
+    print(f"[SEARCH] ПОИСК ФАЙЛОВ КВАЛИФИКАЦИИ")
     print(f"{'=' * 60}")
 
     processed = 0
@@ -77,26 +77,24 @@ def process_all_qualifying_files(data_dir: Path):
                 if not folder_path.exists():
                     continue
 
-                print(f"\n📁 {year_dir.name}/{gp_dir.name}/{folder}")
+                print(f"\n[FOLDER] {year_dir.name}/{gp_dir.name}/{folder}")
 
-                # Проверяем, есть ли уже CSV
                 csv_file = folder_path / "qualifying_classification.csv"
                 if csv_file.exists() and csv_file.stat().st_size > 0:
-                    print(f"   ⏭️ CSV уже существует, пропускаем: {csv_file.name}")
+                    print(f"   [SKIP] CSV уже существует, пропускаем: {csv_file.name}")
                     skipped += 1
                     continue
 
-                # Ищем PDF с classification в имени
                 pdf_files = list(folder_path.glob("*classification*.pdf"))
                 if not pdf_files:
                     pdf_files = list(folder_path.glob("*qualifying*.pdf"))
 
                 if not pdf_files:
-                    print(f"   ⚠️ Нет PDF файлов квалификации в папке")
+                    print(f"   [WARN] Нет PDF файлов квалификации в папке")
                     continue
 
                 for pdf_file in pdf_files:
-                    print(f"   📄 Найден PDF: {pdf_file.name}")
+                    print(f"   [FILE] Найден PDF: {pdf_file.name}")
 
                     df = parse_qualifying(pdf_file)
 
@@ -107,15 +105,15 @@ def process_all_qualifying_files(data_dir: Path):
                         else:
                             errors += 1
                     else:
-                        print(f"   ⚠️ Не удалось распарсить PDF")
+                        print(f"   [WARN] Не удалось распарсить PDF")
                         errors += 1
 
     print(f"\n{'=' * 60}")
-    print("📊 ИТОГИ:")
+    print("[STATS] ИТОГИ:")
     print(f"{'=' * 60}")
-    print(f"✅ Успешно обработано: {processed}")
-    print(f"⏭️ Пропущено (уже есть): {skipped}")
-    print(f"❌ Ошибок: {errors}")
+    print(f"[OK] Успешно обработано: {processed}")
+    print(f"[SKIP] Пропущено (уже есть): {skipped}")
+    print(f"[ERROR] Ошибок: {errors}")
     print(f"{'=' * 60}")
 
 
@@ -128,10 +126,10 @@ def main():
     data_dir = script_dir.parent / "data"
 
     if not data_dir.exists():
-        print(f"❌ Папка с данными не найдена: {data_dir}")
+        print(f"[ERROR] Папка с данными не найдена: {data_dir}")
         sys.exit(1)
 
-    print(f"📁 Папка с данными: {data_dir}")
+    print(f"[INFO] Папка с данными: {data_dir}")
     process_all_qualifying_files(data_dir)
 
 

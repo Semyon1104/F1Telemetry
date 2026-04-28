@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 import sys
 import argparse
+import pdfplumber
 
 
 def time_to_seconds(time_str: str):
@@ -27,23 +28,38 @@ def time_to_seconds(time_str: str):
         return None
 
 
-def extract_drivers_from_page(page):
-    """Извлекает имена гонщиков со страницы"""
+def extract_drivers_from_page(page, debug=False):
+    """Извлекает имена гонщиков со страницы с их позициями"""
     text = page.get_text()
     if not text:
-        return []
+        return [], []
 
+    words = page.get_text("words")
     lines = text.split('\n')
     drivers = []
+    driver_positions = []
 
-    for line in lines:
+    if debug:
+        print(f"         Searching for drivers on page...")
+
+    for i, line in enumerate(lines):
         if re.search(r'\d+\s+[A-Z][a-z]+\s+[A-Z]+\s+\d+\s+[A-Z][a-z]+\s+[A-Z]+', line):
             driver_pattern = re.finditer(r'(\d+)\s+([A-Z][a-z]+\s+[A-Z]+)', line)
             for match in driver_pattern:
                 full_name = match.group(2)
                 driver_code = full_name.split()[-1].upper()[:3]
                 drivers.append(driver_code)
-            return drivers
+                for word in words:
+                    if driver_code in word[4]:
+                        x_pos = word[0]
+                        y_pos = word[1]
+                        driver_positions.append((x_pos, y_pos, driver_code))
+                        if debug:
+                            print(f"            Found driver: {driver_code} (x={x_pos:.1f}, y={y_pos:.1f})")
+                        break
+            if debug:
+                print(f"         Found drivers (pattern 1): {len(drivers)}")
+            return drivers, driver_positions
 
     for i, line in enumerate(lines):
         line = line.strip()
@@ -53,19 +69,37 @@ def extract_drivers_from_page(page):
             full_name = match.group(2)
             driver_code = full_name.split()[-1].upper()[:3]
             drivers.append(driver_code)
+            for word in words:
+                if driver_code in word[4]:
+                    x_pos = word[0]
+                    y_pos = word[1]
+                    driver_positions.append((x_pos, y_pos, driver_code))
+                    if debug:
+                        print(f"            Found driver: {driver_code} (x={x_pos:.1f}, y={y_pos:.1f})")
+                    break
 
         elif line.isdigit() and i + 1 < len(lines):
             next_line = lines[i + 1].strip()
             if re.match(r'^[A-Z][a-z]+\s+[A-Z]+$', next_line):
                 driver_code = next_line.split()[-1].upper()[:3]
                 drivers.append(driver_code)
+                for word in words:
+                    if driver_code in word[4]:
+                        x_pos = word[0]
+                        y_pos = word[1]
+                        driver_positions.append((x_pos, y_pos, driver_code))
+                        if debug:
+                            print(f"            Found driver: {driver_code} (x={x_pos:.1f}, y={y_pos:.1f})")
+                        break
 
-    return drivers
+    if debug:
+        print(f"         Found drivers: {len(drivers)}")
+
+    return drivers, driver_positions
 
 
 def merge_tables(table1, table2):
     """Объединяет две таблицы в одну"""
-
     if not table1:
         return table2
     if not table2:
@@ -138,12 +172,66 @@ def format_time(time_str):
     return time_str
 
 
-def parse_lap_analysis(pdf_path: Path):
+def get_valid_drivers_from_fastest_laps(folder_path: Path):
+    """Парсит PDF с fastestlaps и возвращает список кодов гонщиков"""
+    fastest_laps_files = list(folder_path.glob("*fastestlaps*.pdf"))
+
+    if not fastest_laps_files:
+        print(f"         WARNING: File *fastestlaps*.pdf not found, no filtering")
+        return None
+
+    pdf_path = fastest_laps_files[0]
+    print(f"         Parsing fastest_laps: {pdf_path.name}")
+
+    drivers = set()
+
+    try:
+        with pdfplumber.open(pdf_path) as pdf:
+            for page in pdf.pages:
+                tables = page.extract_tables()
+                for table in tables:
+                    if not table:
+                        continue
+
+                    for row in table:
+                        if not row or len(row) < 3:
+                            continue
+
+                        # Skip header
+                        if row[0] and 'NO' in str(row[0]).upper():
+                            continue
+
+                        # Check if this is a data row
+                        if row[0] and str(row[0]).strip().isdigit():
+                            driver_str = str(row[2]).strip()
+
+                            parts = driver_str.split()
+                            if len(parts) >= 2:
+                                surname = parts[-1]
+                                driver_code = surname[:3].upper()
+                                drivers.add(driver_code)
+                            else:
+                                match = re.search(r'([A-Z]{3})', driver_str)
+                                if match:
+                                    drivers.add(match.group(1))
+
+        print(f"         Found valid drivers from fastest_laps: {len(drivers)}")
+        if drivers:
+            print(f"            Drivers: {', '.join(sorted(drivers))}")
+
+        return drivers
+
+    except Exception as e:
+        print(f"         ERROR parsing fastest_laps: {e}")
+        return None
+
+
+def parse_lap_analysis(pdf_path: Path, valid_drivers=None):
     """Парсит PDF с покруговкой"""
-    print(f"      🔍 Парсим: {pdf_path.name}")
+    print(f"      Parsing: {pdf_path.name}")
 
     if not pdf_path.exists():
-        print(f"      ❌ Файл не существует")
+        print(f"      ERROR: File not found")
         return None
 
     all_drivers_data = {}
@@ -154,7 +242,7 @@ def parse_lap_analysis(pdf_path: Path):
             for page_num in range(len(doc)):
                 page = doc[page_num]
 
-                drivers = extract_drivers_from_page(page)
+                drivers, driver_positions = extract_drivers_from_page(page, debug=False)
 
                 if not drivers:
                     continue
@@ -164,25 +252,50 @@ def parse_lap_analysis(pdf_path: Path):
                 if not tables.tables:
                     continue
 
-                for driver_idx, driver in enumerate(drivers):
-                    table_idx1 = driver_idx * 2
-                    table_idx2 = driver_idx * 2 + 1
+                table_positions = []
+                for idx, tab in enumerate(tables.tables):
+                    x_pos = tab.bbox[0]
+                    y_pos = tab.bbox[1]
+                    table_positions.append((x_pos, y_pos, idx))
 
-                    table1 = tables.tables[table_idx1].extract() if table_idx1 < len(tables.tables) else None
-                    table2 = tables.tables[table_idx2].extract() if table_idx2 < len(tables.tables) else None
+                table_positions.sort(key=lambda x: x[0])
 
-                    merged_data = merge_tables(table1, table2)
+                if driver_positions:
+                    driver_positions.sort(key=lambda x: x[0])
 
-                    if merged_data:
-                        laps = extract_lap_times(merged_data)
+                    for driver_x, driver_y, driver in driver_positions:
+                        if valid_drivers is not None and driver not in valid_drivers:
+                            continue
 
-                        if laps:
-                            if driver not in all_drivers_data:
-                                all_drivers_data[driver] = {}
-                                all_drivers_order.append(driver)
+                        tables_for_driver = []
 
-                            for lap, time_str in laps.items():
-                                all_drivers_data[driver][lap] = format_time(time_str)
+                        for tab_x, tab_y, tab_idx in table_positions:
+                            if abs(tab_y - driver_y) < 100:
+                                x_distance = abs(tab_x - driver_x)
+                                tables_for_driver.append((x_distance, tab_idx))
+
+                        tables_for_driver.sort(key=lambda x: x[0])
+
+                        if len(tables_for_driver) >= 2:
+                            tab_idx1 = tables_for_driver[0][1]
+                            tab_idx2 = tables_for_driver[1][1]
+
+                            table1 = tables.tables[tab_idx1].extract()
+                            table2 = tables.tables[tab_idx2].extract()
+
+                            merged_data = merge_tables(table1, table2)
+
+                            if merged_data:
+                                laps = extract_lap_times(merged_data)
+
+                                if laps:
+                                    if driver not in all_drivers_data:
+                                        all_drivers_data[driver] = {}
+                                        if driver not in all_drivers_order:
+                                            all_drivers_order.append(driver)
+
+                                    for lap, time_str in laps.items():
+                                        all_drivers_data[driver][lap] = format_time(time_str)
 
         if all_drivers_data:
             all_laps = set()
@@ -191,7 +304,7 @@ def parse_lap_analysis(pdf_path: Path):
 
             sorted_laps = sorted(all_laps)
 
-            data = {'Круг': sorted_laps}
+            data = {'Lap': sorted_laps}
 
             for driver in all_drivers_order:
                 if driver in all_drivers_data:
@@ -207,20 +320,20 @@ def parse_lap_analysis(pdf_path: Path):
             return None
 
     except Exception as e:
-        print(f"      ❌ Ошибка парсинга: {e}")
+        print(f"      ERROR parsing: {e}")
         return None
 
 
 def save_lap_times_csv(df: pd.DataFrame, output_path: Path):
     """Сохраняет времена кругов в CSV"""
     if df is None or df.empty:
-        print(f"   ❌ Нет данных для сохранения")
+        print(f"   ERROR: No data to save")
         return False
 
     df.to_csv(output_path, sep=';', index=False, encoding='utf-8-sig')
-    print(f"   ✅ CSV сохранён: {output_path.name}")
-    print(f"      Круги: {len(df)}")
-    print(f"      Гонщики: {len(df.columns) - 1}")
+    print(f"   CSV saved: {output_path.name}")
+    print(f"      Laps: {len(df)}")
+    print(f"      Drivers: {len(df.columns) - 1}")
     return True
 
 
@@ -230,7 +343,7 @@ def process_all_lap_files(data_dir: Path):
     folders_to_check = ['race', 'sprint']
 
     print(f"\n{'=' * 60}")
-    print(f"🔍 ПОИСК ФАЙЛОВ ПОКРУГОВКИ")
+    print(f"SEARCHING FOR LAP ANALYSIS FILES")
     print(f"{'=' * 60}")
 
     processed = 0
@@ -250,37 +363,30 @@ def process_all_lap_files(data_dir: Path):
                 if not folder_path.exists():
                     continue
 
-                print(f"\n📁 {year_dir.name}/{gp_dir.name}/{folder}")
+                print(f"\nFOLDER: {year_dir.name}/{gp_dir.name}/{folder}")
 
-                # Проверяем, есть ли уже CSV
                 csv_file = folder_path / "race_lap_analysis.csv"
                 if csv_file.exists() and csv_file.stat().st_size > 0:
-                    print(f"   ⏭️ CSV уже существует, пропускаем: {csv_file.name}")
+                    print(f"   SKIP: CSV already exists: {csv_file.name}")
                     skipped += 1
                     continue
 
-                # Ищем файлы покруговки - расширенный поиск
+                valid_drivers = get_valid_drivers_from_fastest_laps(folder_path)
+
                 pdf_files = []
-                # Вариант 1: *lapanalysis*.pdf
                 pdf_files.extend(folder_path.glob("*lapanalysis*.pdf"))
-                # Вариант 2: *lap*analysis*.pdf
                 pdf_files.extend(folder_path.glob("*lap*analysis*.pdf"))
-                # Вариант 3: *racelapanalysis*.pdf
                 pdf_files.extend(folder_path.glob("*racelapanalysis*.pdf"))
-                # Вариант 4: любой PDF, содержащий lap в имени, но не qualifying
                 for pdf in folder_path.glob("*.pdf"):
                     if 'lap' in pdf.name.lower() and 'qualifying' not in pdf.name.lower():
                         pdf_files.append(pdf)
 
-                # Удаляем дубликаты
                 pdf_files = list(set(pdf_files))
 
                 if not pdf_files:
-                    print(f"   ⚠️ Нет файлов покруговки в папке")
+                    print(f"   WARNING: No lap analysis PDF files found")
                     continue
 
-                # Выбираем файл, который больше всего похож на покруговку
-                # Обычно это файл с "lapanalysis" в имени
                 best_pdf = None
                 for pdf in pdf_files:
                     if 'lapanalysis' in pdf.name.lower():
@@ -295,9 +401,9 @@ def process_all_lap_files(data_dir: Path):
                     best_pdf = pdf_files[0]
 
                 if best_pdf:
-                    print(f"   📄 Найден PDF: {best_pdf.name}")
+                    print(f"   PDF found: {best_pdf.name}")
 
-                    df = parse_lap_analysis(best_pdf)
+                    df = parse_lap_analysis(best_pdf, valid_drivers)
 
                     if df is not None and not df.empty:
                         if save_lap_times_csv(df, csv_file):
@@ -305,32 +411,36 @@ def process_all_lap_files(data_dir: Path):
                         else:
                             errors += 1
                     else:
-                        print(f"   ⚠️ Не удалось распарсить PDF: {best_pdf.name}")
+                        print(f"   WARNING: Failed to parse PDF: {best_pdf.name}")
                         errors += 1
 
     print(f"\n{'=' * 60}")
-    print("📊 ИТОГИ:")
+    print("RESULTS:")
     print(f"{'=' * 60}")
-    print(f"✅ Успешно обработано: {processed}")
-    print(f"⏭️ Пропущено (уже есть): {skipped}")
-    print(f"❌ Ошибок: {errors}")
+    print(f"Successfully processed: {processed}")
+    print(f"Skipped (already exists): {skipped}")
+    print(f"Errors: {errors}")
     print(f"{'=' * 60}")
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Парсинг покруговки F1')
-    parser.add_argument('--all', action='store_true', help='Обработать все')
+    parser = argparse.ArgumentParser(description='F1 Lap Analysis Parser')
+    parser.add_argument('--all', action='store_true', help='Process all')
     args = parser.parse_args()
 
     script_dir = Path(__file__).parent
     data_dir = script_dir.parent / "data"
 
     if not data_dir.exists():
-        print(f"❌ Папка с данными не найдена: {data_dir}")
+        print(f"ERROR: Data folder not found: {data_dir}")
         sys.exit(1)
 
-    print(f"📁 Папка с данными: {data_dir}")
-    process_all_lap_files(data_dir)
+    print(f"Data folder: {data_dir}")
+
+    if args.all:
+        process_all_lap_files(data_dir)
+    else:
+        print("Use --all to process all files")
 
 
 if __name__ == "__main__":

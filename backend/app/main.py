@@ -8,6 +8,7 @@ import traceback
 import pandas as pd
 from app.services.data_processor import DataProcessor
 from app.models.schemas import PlotRequest
+import numpy as np
 
 app = FastAPI(title="Racing Telemetry API", version="1.0.0")
 
@@ -101,7 +102,7 @@ def load_data(year: str, race_folder: str, session_type: str):
                 "session_type": "race",
                 "name": f"{race_folder.replace('-', ' ').title()} - Гонка"
             }
-            print(f"✅ Загружена гонка: {len(current_processor.laps)} кругов, {len(current_processor.drivers)} гонщиков")
+            print(f"Loaded race: {len(current_processor.laps)} laps, {len(current_processor.drivers)} drivers")
 
 
 
@@ -138,7 +139,7 @@ def load_data(year: str, race_folder: str, session_type: str):
 
             current_file_info["qualifying_data"] = df.to_dict('records')
 
-            print(f"✅ Загружена квалификация: {len(df)} записей")
+            print(f"Loaded qualifying: {len(df)} rows")
 
 
         elif session_type == "sprint":
@@ -154,7 +155,7 @@ def load_data(year: str, race_folder: str, session_type: str):
                 "session_type": "sprint",
                 "name": f"{race_folder.replace('-', ' ').title()} - Спринт"
             }
-            print(f"✅ Загружен спринт: {len(current_processor.laps)} кругов, {len(current_processor.drivers)} гонщиков")
+            print(f"Loaded sprint: {len(current_processor.laps)} laps, {len(current_processor.drivers)} drivers")
 
 
 
@@ -189,12 +190,12 @@ def load_data(year: str, race_folder: str, session_type: str):
 
             current_file_info["qualifying_data"] = df.to_dict('records')
 
-            print(f"✅ Загружена спринт-квалификация: {len(df)} записей")
+            print(f"Loaded sprint qualifying: {len(df)} rows")
 
         return True
 
     except Exception as e:
-        print(f"❌ Ошибка: {e}")
+        print(f"Load error: {e}")
         current_processor = None
         current_file_info = None
         return False
@@ -301,24 +302,27 @@ async def update_data():
 
         qualifying_parser = parsers_dir / "qualifying_parser.py"
         lap_parser = parsers_dir / "lap_parser.py"
+        fastest_laps_parser = parsers_dir / "fastest_laps_parser.py"
 
         if not qualifying_parser.exists():
             raise HTTPException(status_code=404, detail=f"Парсер квалификации не найден: {qualifying_parser}")
         if not lap_parser.exists():
             raise HTTPException(status_code=404, detail=f"Парсер покруговки не найден: {lap_parser}")
+        if not fastest_laps_parser.exists():
+            raise HTTPException(status_code=404, detail=f"Парсер fastest laps не найден: {fastest_laps_parser}")
 
         print(f"\n{'=' * 60}")
-        print(f"🔄 ЗАПУСК ПАРСЕРОВ ЧЕРЕЗ API")
+        print("STARTING PARSERS VIA API")
         print(f"{'=' * 60}")
-        print(f"📁 Папка парсеров: {parsers_dir}")
-        print(f"📁 Папка данных: {Path(__file__).parent.parent / 'data'}")
+        print(f"Parsers dir: {parsers_dir}")
+        print(f"Data dir: {Path(__file__).parent.parent / 'data'}")
         print(f"{'=' * 60}\n")
 
         results = []
         csv_files = []
 
         # Запускаем парсер квалификации
-        print(f"📊 Запуск qualifying_parser.py...")
+        print("Running qualifying_parser.py...")
         result_q = subprocess.run(
             [sys.executable, str(qualifying_parser), "--all"],
             cwd=str(parsers_dir),
@@ -328,13 +332,9 @@ async def update_data():
             encoding='utf-8',
             errors='replace'
         )
-
         print(f"   Код возврата: {result_q.returncode}")
-        print(f"   STDOUT:")
-        print(result_q.stdout)
-        if result_q.stderr:
-            print(f"   STDERR:")
-            print(result_q.stderr)
+        print(f"   STDOUT: {result_q.stdout[:500] if result_q.stdout else 'empty'}")
+        print(f"   STDERR: {result_q.stderr[:500] if result_q.stderr else 'empty'}")
 
         results.append({
             "parser": "qualifying_parser",
@@ -343,8 +343,10 @@ async def update_data():
             "stderr": result_q.stderr
         })
 
-        # Запускаем парсер покруговки
-        print(f"\n📊 Запуск lap_parser.py...")
+        print("\nRunning lap_parser.py...")
+        print(f"Команда: {sys.executable} {lap_parser} --all")
+        print(f"Рабочая директория: {parsers_dir}")
+
         result_l = subprocess.run(
             [sys.executable, str(lap_parser), "--all"],
             cwd=str(parsers_dir),
@@ -357,7 +359,7 @@ async def update_data():
 
         print(f"   Код возврата: {result_l.returncode}")
         print(f"   STDOUT:")
-        print(result_l.stdout)
+        print(result_l.stdout if result_l.stdout else "   (пусто)")
         if result_l.stderr:
             print(f"   STDERR:")
             print(result_l.stderr)
@@ -367,6 +369,28 @@ async def update_data():
             "returncode": result_l.returncode,
             "stdout": result_l.stdout,
             "stderr": result_l.stderr
+        })
+
+        # Запускаем парсер fastest laps
+        print("\nRunning fastest_laps_parser.py...")
+        result_f = subprocess.run(
+            [sys.executable, str(fastest_laps_parser), "--all"],
+            cwd=str(parsers_dir),
+            capture_output=True,
+            text=True,
+            timeout=300,
+            encoding='utf-8',
+            errors='replace'
+        )
+        print(f"   Код возврата: {result_f.returncode}")
+        print(f"   STDOUT: {result_f.stdout[:500] if result_f.stdout else 'empty'}")
+        print(f"   STDERR: {result_f.stderr[:500] if result_f.stderr else 'empty'}")
+
+        results.append({
+            "parser": "fastest_laps_parser",
+            "returncode": result_f.returncode,
+            "stdout": result_f.stdout,
+            "stderr": result_f.stderr
         })
 
         # Собираем информацию о созданных CSV
@@ -381,14 +405,6 @@ async def update_data():
                                 for csv_file in subdir_path.glob("*.csv"):
                                     csv_files.append(str(csv_file.relative_to(data_dir)))
 
-        print(f"\n{'=' * 60}")
-        print("📊 ИТОГИ ВЫПОЛНЕНИЯ:")
-        print(f"{'=' * 60}")
-        print(f"📁 Найдено CSV файлов: {len(csv_files)}")
-        for f in csv_files:
-            print(f"   📄 {f}")
-        print(f"{'=' * 60}\n")
-
         return {
             "status": "success" if csv_files else "warning",
             "message": f"Найдено CSV файлов: {len(csv_files)}",
@@ -399,6 +415,138 @@ async def update_data():
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=408, detail="Превышено время ожидания")
     except Exception as e:
-        print(f"❌ Ошибка: {e}")
+        print(f"Update error: {e}")
         traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/fastest-laps/{race_key}")
+async def get_fastest_laps(race_key: str, year: str = "2026", session: str = "race"):
+    """Возвращает данные из race_fastest_laps.csv"""
+    try:
+        year_dir = DATA_DIR / year
+
+        # Извлекаем номер этапа
+        import re
+        match = re.match(r'^(\d+)', race_key)
+        if match:
+            race_number = match.group(1)
+            race_folder = None
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and folder.name.startswith(race_number):
+                    race_folder = folder
+                    break
+        else:
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and race_key.lower() in folder.name.lower():
+                    race_folder = folder
+                    break
+
+        if not race_folder:
+            raise HTTPException(status_code=404, detail=f"Гонка не найдена: {race_key}")
+
+        # Определяем папку для поиска в зависимости от типа сессии
+        if session == 'sprint':
+            search_folders = ['sprint']
+        else:
+            search_folders = ['race', 'sprint']
+
+        for subdir in search_folders:
+            csv_path = race_folder / subdir / "race_fastest_laps.csv"
+            if csv_path.exists():
+                df = pd.read_csv(csv_path, encoding='utf-8-sig')
+                df = df.replace({pd.NA: None, float('nan'): None})
+                return {"status": "success", "data": df.to_dict('records')}
+
+        raise HTTPException(status_code=404, detail="Файл fastest laps не найден")
+    except Exception as e:
+        print(f"Ошибка: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/race-history/{race_key}")
+async def get_race_history(race_key: str, year: str = "2026", session: str = "race"):
+    """Возвращает сырые данные из history_chart.csv"""
+    try:
+        year_dir = DATA_DIR / year
+
+        import re
+        match = re.match(r'^(\d+)', race_key)
+        if match:
+            race_number = match.group(1)
+            race_folder = None
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and folder.name.startswith(race_number):
+                    race_folder = folder
+                    break
+        else:
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and race_key.lower() in folder.name.lower():
+                    race_folder = folder
+                    break
+
+        if not race_folder:
+            raise HTTPException(status_code=404, detail=f"Гонка не найдена: {race_key}")
+
+        if session == 'sprint':
+            search_folders = ['sprint']
+        else:
+            search_folders = ['race']
+
+        for subdir in search_folders:
+            csv_path = race_folder / subdir / "history_chart.csv"
+            if not csv_path.exists():
+                csv_path = race_folder / subdir / "race_history_chart.csv"
+
+            if csv_path.exists():
+                df = pd.read_csv(csv_path, encoding='utf-8-sig')
+
+                # Просто возвращаем данные как есть
+                df = df.replace({pd.NA: None, float('nan'): None})
+
+                return {
+                    "status": "success",
+                    "data": df.to_dict('records')
+                }
+
+        raise HTTPException(status_code=404, detail="Файл history chart не найден")
+    except Exception as e:
+        print(f"Ошибка: {e}")
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/qualifying/{race_key}")
+async def get_qualifying(race_key: str, year: str = "2026"):
+    """Возвращает данные квалификации для стартовой сетки"""
+    try:
+        year_dir = DATA_DIR / year
+
+        import re
+        match = re.match(r'^(\d+)', race_key)
+        if match:
+            race_number = match.group(1)
+            race_folder = None
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and folder.name.startswith(race_number):
+                    race_folder = folder
+                    break
+        else:
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and race_key.lower() in folder.name.lower():
+                    race_folder = folder
+                    break
+
+        if not race_folder:
+            raise HTTPException(status_code=404, detail=f"Гонка не найдена: {race_key}")
+
+        csv_path = race_folder / "qualifying" / "qualifying_classification.csv"
+        if csv_path.exists():
+            df = pd.read_csv(csv_path, encoding='utf-8-sig')
+            df = df.replace({pd.NA: None, float('nan'): None})
+            return {"status": "success", "data": df.to_dict('records')}
+
+        raise HTTPException(status_code=404, detail="Файл квалификации не найден")
+    except Exception as e:
+        print(f"Ошибка: {e}")
         raise HTTPException(status_code=500, detail=str(e))

@@ -39,6 +39,7 @@ import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import DriverSelector from './components/DriverSelector';
 import LapTimeChart from './components/LapTimeChart';
+import QualifyingTable from './components/qualifying/QualifyingTable';
 import {
   getYears, getRaces, getSessions, loadRace, getCurrent,
   getDrivers, getPlotData, reloadData
@@ -164,11 +165,11 @@ function App() {
           setDrivers(driverNames);
           setSelectedDrivers(driverNames.slice(0, 3));
         } else if (selectedSession === 'qualifying' || selectedSession === 'sprint_qualifying') {
-          // Данные квалификации уже в result.current.qualifying_data
-          // Не нужно дополнительно загружать
-          setDrivers([]);
-          setSelectedDrivers([]);
-        }
+  // Сразу показываем таблицу, без дополнительной кнопки "Построить"
+  if (result.current.qualifying_data) {
+    setQualifyingTableData(result.current.qualifying_data);
+  }
+}
       }
     } catch (err) {
       setError('Ошибка загрузки данных');
@@ -362,13 +363,26 @@ const handlePlotQualifying = async () => {
   </Dialog>
 );
 
-  return (
-    <Container maxWidth={false} sx={{ py: 4, px: 2 }}>
-      <Typography variant="h3" component="h1" gutterBottom align="center">
+ return (
+  <Container maxWidth={false} disableGutters sx={{ py: 4, px: 2 }}>
+    {/* Верхняя строка с заголовком и кнопкой */}
+    <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3 }}>
+      <Typography variant="h3" component="h1">
         F1Party
       </Typography>
+      <Button
+        variant="outlined"
+        onClick={handleUpdateData}
+        disabled={loading}
+        startIcon={<CloudDownloadIcon />}
+        color="secondary"
+        size="large"
+      >
+        Преобразовать данные с FIA
+      </Button>
+    </Stack>
 
-      <Paper sx={{ p: 3, mb: 3 }}>
+    <Paper sx={{ p: 3, mb: 3 }}>
         {/* Верхняя строка: Сезон | Гран-при | Сессия */}
         <Stack direction="row" spacing={3} alignItems="flex-start" sx={{ mb: 2, flexWrap: 'wrap', gap: 2 }}>
   {/* Сезон */}
@@ -518,19 +532,6 @@ const handlePlotQualifying = async () => {
   </Stack>
 )}
 
-        {/* Кнопка скачивания данных с FIA (всегда видна) */}
-        <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
-          <Button
-            variant="outlined"
-            onClick={handleUpdateData}
-            disabled={loading}
-            startIcon={<CloudDownloadIcon />}
-            color="secondary"
-          >
-            Преобразовать данные с FIA
-          </Button>
-        </Box>
-
         {(selectedSession === 'race' || selectedSession === 'sprint') && selectedDrivers.length > 0 && (
   <Box sx={{ mt: 2, pt: 1, borderTop: '1px solid #eee' }}>
     <Typography variant="body2" color="text.secondary">
@@ -550,43 +551,19 @@ const handlePlotQualifying = async () => {
       selectedDrivers={selectedDrivers}
       chartMode={chartMode}
       raceTitle={currentInfo?.name || ''}
+      year={selectedYear}
+      sessionType={selectedSession}
     />
   </Paper>
 )}
 
 {/* Отображение таблицы квалификации */}
 {qualifyingTableData && (selectedSession === 'qualifying' || selectedSession === 'sprint_qualifying') && (
-  <Paper sx={{ p: 2 }}>
-    <Typography variant="h6" gutterBottom sx={{ mb: 2, textAlign: 'center', fontSize: '1rem' }}>
-      {currentInfo?.name || 'Квалификация'}
-    </Typography>
-    <TableContainer component={Paper} sx={{ maxHeight: 1000, overflow: 'auto' }}>
-      <Table stickyHeader size="small">
-        <TableHead>
-          <TableRow>
-            <TableCell sx={{ fontWeight: 'bold', fontSize: '0.7rem', padding: '4px 6px' }}>Поз.</TableCell>
-            <TableCell sx={{ fontWeight: 'bold', fontSize: '0.7rem', padding: '4px 6px' }}>№</TableCell>
-            <TableCell sx={{ fontWeight: 'bold', fontSize: '0.7rem', padding: '4px 6px' }}>Гонщик</TableCell>
-            <TableCell sx={{ fontWeight: 'bold', fontSize: '0.7rem', padding: '4px 6px' }}>Q1</TableCell>
-            <TableCell sx={{ fontWeight: 'bold', fontSize: '0.7rem', padding: '4px 6px' }}>Q2</TableCell>
-            <TableCell sx={{ fontWeight: 'bold', fontSize: '0.7rem', padding: '4px 6px' }}>Q3</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {qualifyingTableData.map((row: any, idx: number) => (
-            <TableRow key={idx} hover>
-              <TableCell sx={{ fontSize: '0.7rem', padding: '4px 6px' }}>{row.Pos}</TableCell>
-              <TableCell sx={{ fontSize: '0.7rem', padding: '4px 6px' }}>{row.No}</TableCell>
-              <TableCell sx={{ fontWeight: 500, fontSize: '0.7rem', padding: '4px 6px' }}>{row.Driver}</TableCell>
-              <TableCell sx={{ fontSize: '0.7rem', padding: '4px 6px', fontFamily: 'monospace' }}>{row.Q1_Time || '-'}</TableCell>
-              <TableCell sx={{ fontSize: '0.7rem', padding: '4px 6px', fontFamily: 'monospace' }}>{row.Q2_Time || '-'}</TableCell>
-              <TableCell sx={{ fontSize: '0.7rem', padding: '4px 6px', fontFamily: 'monospace' }}>{row.Q3_Time || '-'}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
-  </Paper>
+  <QualifyingTable
+    data={qualifyingTableData}
+    title={currentInfo?.name || 'Квалификация'}
+    year={selectedYear}
+  />
 )}
 
       <UpdateDialog />
