@@ -266,7 +266,7 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({
     <Box>
       <ExportButton id="export-laptime-btn" onClick={onExport} />
 
-      <Box ref={exportRef} sx={{ width: '100%', bgcolor: 'white', p: 2, borderRadius: 1, position: 'relative' }}>
+      <Box ref={exportRef} sx={{ width: '100%', bgcolor: '#cfcfcf', p: 2, borderRadius: 1, position: 'relative' }}>
         <Watermark opacity={0.12} />
 
         {chartMode === 'pace' ? (

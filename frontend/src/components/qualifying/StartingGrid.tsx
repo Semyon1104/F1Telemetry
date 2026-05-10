@@ -5,7 +5,7 @@ import DownloadIcon from '@mui/icons-material/Download';
 import Watermark from '../common/Watermark';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
 import { getDriverEmblem, getDriverCar } from '../../utils/driverAssets';
-import html2canvas from 'html2canvas';
+import domtoimage from 'dom-to-image';
 
 const TYPOGRAPHY = {
   family: {
@@ -103,54 +103,53 @@ const StartingGrid: React.FC<StartingGridProps> = ({
   };
 
   const onExport = async () => {
-    if (!gridRef.current) return;
+  if (!gridRef.current) return;
 
-    try {
-      const btn = document.querySelector('#export-starting-grid-btn');
-      if (btn) {
-        (btn as HTMLButtonElement).disabled = true;
-        (btn as HTMLButtonElement).textContent = 'ЭКСПОРТ...';
-      }
-
-      const images = gridRef.current.querySelectorAll('img');
-      await Promise.all(
-        Array.from(images).map((img) => {
-          if (img.complete) return Promise.resolve();
-          return new Promise((resolve) => {
-            img.onload = resolve;
-            img.onerror = resolve;
-          });
-        })
-      );
-
-      await new Promise(resolve => setTimeout(resolve, 100));
-
-      const canvas = await html2canvas(gridRef.current, {
-        scale: 3,
-        backgroundColor: '#0a0a0a',
-        logging: false,
-        useCORS: true,
-        allowTaint: false,
-        imageTimeout: 0
-      });
-
-      const link = document.createElement('a');
-      const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
-      const fileName = `starting_grid_${title.replace(/[^a-zA-Z0-9]/g, '_')}_${timestamp}.png`;
-      link.download = fileName;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-
-    } catch (error) {
-      console.error('Ошибка при экспорте:', error);
-    } finally {
-      const btn = document.querySelector('#export-starting-grid-btn');
-      if (btn) {
-        (btn as HTMLButtonElement).disabled = false;
-        (btn as HTMLButtonElement).textContent = 'СОХРАНИТЬ КАК PNG';
-      }
+  try {
+    const btn = document.querySelector('#export-starting-grid-btn');
+    if (btn) {
+      (btn as HTMLButtonElement).disabled = true;
+      (btn as HTMLButtonElement).textContent = 'ЭКСПОРТ...';
     }
-  };
+
+    const images = gridRef.current.querySelectorAll('img');
+    await Promise.all(
+      Array.from(images).map((img) => {
+        if (img.complete) return Promise.resolve();
+        return new Promise((resolve) => {
+          img.onload = resolve;
+          img.onerror = resolve;
+        });
+      })
+    );
+
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    const dataUrl = await domtoimage.toPng(gridRef.current, {
+      quality: 1,
+      scale: 3,
+      style: {
+        'box-shadow': 'none'  // dom-toimage лучше обрабатывает тени
+      }
+    });
+
+    const link = document.createElement('a');
+    const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+    const fileName = `starting_grid_${title.replace(/[^a-zA-Z0-9]/g, '_')}_${timestamp}.png`;
+    link.download = fileName;
+    link.href = dataUrl;
+    link.click();
+
+  } catch (error) {
+    console.error('Ошибка при экспорте:', error);
+  } finally {
+    const btn = document.querySelector('#export-starting-grid-btn');
+    if (btn) {
+      (btn as HTMLButtonElement).disabled = false;
+      (btn as HTMLButtonElement).textContent = 'СОХРАНИТЬ КАК PNG';
+    }
+  }
+};
 
   // Функция для получения стиля свечения карточки
   const getCardGlow = (position: number) => {
@@ -249,6 +248,7 @@ const StartingGrid: React.FC<StartingGridProps> = ({
               return (
                 <Box
                   key={idx}
+                  data-position={position === 1 ? "1" : undefined}
                   sx={{
                     display: 'flex',
                     alignItems: 'center',

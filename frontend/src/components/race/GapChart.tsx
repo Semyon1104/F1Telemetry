@@ -12,6 +12,9 @@ import {
 import { Box, Typography, CircularProgress, Paper, Stack } from '@mui/material';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
 
+// Единый шрифт для всего графика
+const CHART_FONT_FAMILY = "'Formula1-Bold_web_0'";
+
 interface GapChartProps {
   raceTitle?: string;
   year?: string;
@@ -45,33 +48,31 @@ const driverNumberToCode: { [key: string]: string } = {
   '81': 'PIA', '87': 'BEA',
 };
 
-const colorPalette = [
-  '#E3002C', '#1E41B0', '#00C853', '#FFD700', '#FF8000',
-  '#9C27B0', '#00BCD4', '#FF69B4', '#795548', '#607D8B',
-  '#FF5722', '#4CAF50', '#FFC107', '#E91E63', '#3F51B5',
-  '#009688', '#CDDC39', '#FF4081',
-];
-
-
 const getDriverCodeFromName = (driverName: string): string => {
   const parts = driverName.split(' ');
   const lastName = parts[parts.length - 1];
   return lastName.slice(0, 3).toUpperCase();
 };
 
-const CustomTooltip = ({ active, payload, label }: any) => {
+const getDriverCode = (driverName: string): string => {
+  const nameParts = driverName.split(' ');
+  const lastName = nameParts[nameParts.length - 1];
+  return lastName.slice(0, 3).toUpperCase();
+};
+
+const CustomTooltip = ({ active, payload, label, formatTime }: any) => {
   if (active && payload && payload.length) {
     const driversData = payload.filter((p: any) => p.dataKey !== '+1 Lap');
     if (driversData.length === 0) return null;
     return (
-      <Box sx={{ bgcolor: 'rgba(0, 0, 0, 0.8)', color: 'white', p: 0.5, px: 1, borderRadius: 0.5, fontSize: '0.65rem', fontFamily: 'monospace', minWidth: 'auto', maxWidth: 'none', whiteSpace: 'nowrap' }}>
-        <Typography variant="caption" sx={{ fontSize: '0.65rem', fontWeight: 'bold', display: 'block' }}>Круг {label}</Typography>
+      <Box sx={{ bgcolor: 'rgba(0, 0, 0, 0.8)', color: 'white', p: 0.5, px: 1, borderRadius: 0.5, fontSize: '0.65rem', fontFamily: CHART_FONT_FAMILY, minWidth: 'auto', maxWidth: 'none', whiteSpace: 'nowrap' }}>
+        <Typography variant="caption" sx={{ fontSize: '0.65rem', fontWeight: 'bold', display: 'block', fontFamily: CHART_FONT_FAMILY }}>LAP {label}</Typography>
         {driversData.slice(0, 5).map((entry: any, idx: number) => (
-          <Typography key={idx} variant="caption" sx={{ fontSize: '0.6rem', display: 'block', color: entry.color }}>
+          <Typography key={idx} variant="caption" sx={{ fontSize: '0.6rem', display: 'block', color: entry.color, fontFamily: CHART_FONT_FAMILY }}>
             {entry.name}: {entry.value?.toFixed(1)}
           </Typography>
         ))}
-        {driversData.length > 5 && <Typography variant="caption" sx={{ fontSize: '0.6rem', color: '#888' }}>+ еще {driversData.length - 5}</Typography>}
+        {driversData.length > 5 && <Typography variant="caption" sx={{ fontSize: '0.6rem', color: '#888', fontFamily: CHART_FONT_FAMILY }}>+ {driversData.length - 5} more</Typography>}
       </Box>
     );
   }
@@ -101,12 +102,16 @@ const GapChart: React.FC<GapChartProps> = ({
         if (result.status === 'success' && result.data) {
           const positions: StartingPosition[] = result.data
             .filter((item: any) => item.Q1_Time && item.Q1_Time !== '-')
-            .map((item: any) => ({ pos: parseInt(item.Pos), driverNo: item.No, driverCode: getDriverCodeFromName(item.Driver) }))
+            .map((item: any) => ({
+              pos: parseInt(item.Pos),
+              driverNo: item.No,
+              driverCode: getDriverCodeFromName(item.Driver)
+            }))
             .sort((a, b) => a.pos - b.pos);
           setStartingPositions(positions);
         }
       } catch (err) {
-        console.error('Ошибка загрузки стартовых позиций:', err);
+        console.error('Error loading starting positions:', err);
       }
     };
     loadStartingPositions();
@@ -143,7 +148,6 @@ const GapChart: React.FC<GapChartProps> = ({
             return aNo.localeCompare(bNo);
           });
 
-          // Группировка
           const processedData: any[] = [];
           const driverGroups = new Map<string, typeof sortedData>();
           for (const item of sortedData) {
@@ -151,13 +155,11 @@ const GapChart: React.FC<GapChartProps> = ({
             driverGroups.get(item.DriverNo)!.push(item);
           }
 
-          // Медиана времени круга
           const allLapTimes = sortedData.map(d => d.LapTimeSec).filter(t => t !== null) as number[];
           allLapTimes.sort((a, b) => a - b);
           const medianTime = allLapTimes[Math.floor(allLapTimes.length / 2)] || 90;
           setMedianLapTime(medianTime);
 
-          // Накопительное время с учётом пропусков
           for (const [driverNo, laps] of driverGroups) {
             let cumulative = 0;
             let lastLap = 0;
@@ -172,20 +174,17 @@ const GapChart: React.FC<GapChartProps> = ({
             }
           }
 
-          // Лидер на каждом круге
           const leaderByLap = new Map<number, number>();
           for (const dp of processedData) {
             const currentLeader = leaderByLap.get(dp.lap) || Infinity;
             if (dp.cumulativeTime < currentLeader) leaderByLap.set(dp.lap, dp.cumulativeTime);
           }
 
-          // GapSeconds
           for (const dp of processedData) {
             const leaderTime = leaderByLap.get(dp.lap) || 0;
             dp.gapSeconds = dp.cumulativeTime - leaderTime;
           }
 
-          // Определение круговых
           for (const [driverNo, laps] of driverGroups) {
             let isLapped = false;
             let lapOffset = 0;
@@ -224,7 +223,6 @@ const GapChart: React.FC<GapChartProps> = ({
             }
           }
 
-          // Корректировка и отклонение
           for (const dp of processedData) {
             const correctedCumulative = dp.cumulativeTime - (dp.lapOffset * medianTime);
             const adjustedLap = dp.lap - dp.lapOffset;
@@ -232,11 +230,9 @@ const GapChart: React.FC<GapChartProps> = ({
             dp.deviation = correctedCumulative - idealTime;
           }
 
-          // СОЗДАЁМ numberToCode ДО ИСПОЛЬЗОВАНИЯ
           const numberToCode: { [key: string]: string } = {};
           Object.keys(driverNumberToCode).forEach(num => { numberToCode[num] = driverNumberToCode[num]; });
 
-          // Нормализация только по выбранным гонщикам
           const selectedProcessedData = processedData.filter(dp => selectedDrivers.includes(numberToCode[dp.driverNo]));
           const deviations = selectedProcessedData.map(d => d.deviation).filter(d => !isNaN(d));
           const minDev = deviations.length ? Math.min(...deviations) : 0;
@@ -251,7 +247,6 @@ const GapChart: React.FC<GapChartProps> = ({
             }
           }
 
-          // Линия "+1 Lap"
           const laps = [...new Set(processedData.map(d => d.lap))].sort((a, b) => a - b);
           const oneLapPoints: ChartDataPoint[] = [];
           for (const lap of laps) {
@@ -262,11 +257,9 @@ const GapChart: React.FC<GapChartProps> = ({
             oneLapPoints.push({ lap, '+1 Lap': oneLapAdjusted });
           }
 
-          // Формируем данные для графика
           const chartDataMap = new Map<number, ChartDataPoint>();
           for (const lap of laps) chartDataMap.set(lap, { lap });
 
-          // Добавляем точки гонщиков
           for (const dp of processedData) {
             const code = numberToCode[dp.driverNo];
             if (code && selectedDrivers.includes(code)) {
@@ -288,7 +281,6 @@ const GapChart: React.FC<GapChartProps> = ({
             }
           }
 
-          // Добавляем линию +1 Lap
           for (const point of oneLapPoints) {
             const existing = chartDataMap.get(point.lap);
             if (existing) existing['+1 Lap'] = point['+1 Lap'];
@@ -297,11 +289,11 @@ const GapChart: React.FC<GapChartProps> = ({
 
           setChartData(Array.from(chartDataMap.values()).sort((a, b) => a.lap - b.lap));
         } else {
-          setError('Нет данных для отображения');
+          setError('No data available');
         }
       } catch (err) {
-        console.error('Ошибка загрузки данных:', err);
-        setError('Ошибка загрузки данных');
+        console.error('Error loading data:', err);
+        setError('Error loading data');
       } finally {
         setLoading(false);
       }
@@ -309,40 +301,51 @@ const GapChart: React.FC<GapChartProps> = ({
     loadData();
   }, [raceTitle, year, sessionType, selectedDrivers]);
 
-  // Фильтруем стартовые позиции только для выбранных гонщиков
   const filteredStartingPositions = startingPositions.filter(pos => selectedDrivers.includes(pos.driverCode));
-
-  const getDriverColorByCode = (driverCode: string): string => getDriverColor(driverCode, year);
 
   if (loading) return <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: 800 }}><CircularProgress /></Box>;
   if (error) return <Box sx={{ textAlign: 'center', py: 4 }}><Typography color="error">{error}</Typography></Box>;
-  if (chartData.length === 0 || selectedDrivers.length === 0) return <Box sx={{ textAlign: 'center', py: 4 }}><Typography>Выберите гонщиков для отображения графика отрывов</Typography></Box>;
+  if (chartData.length === 0 || selectedDrivers.length === 0) return <Box sx={{ textAlign: 'center', py: 4 }}><Typography>Select drivers to display gap chart</Typography></Box>;
 
-  const driverColors: { [key: string]: string } = {};
-  selectedDrivers.forEach(driver => { driverColors[driver] = getDriverColorByCode(driver); });
+  // Получаем цвета для гонщиков и определяем дубликаты
+  const getDriverColorByCode = (driverCode: string): string => getDriverColor(driverCode, year);
+
+  // Создаём массив с цветами и подсчитываем дубликаты
+  const driversWithColors = selectedDrivers.map(driver => ({
+    driver,
+    color: getDriverColorByCode(driver)
+  }));
+
+  // Подсчитываем количество вхождений каждого цвета
+  const colorCount: { [key: string]: number } = {};
+  driversWithColors.forEach(({ color }) => {
+    colorCount[color] = (colorCount[color] || 0) + 1;
+  });
+
+  // Определяем, какой по счёту каждый цвет
+  const colorOccurrence: { [key: string]: number } = {};
+  const driversWithDash = driversWithColors.map(({ driver, color }) => {
+    if (!colorOccurrence[color]) colorOccurrence[color] = 0;
+    colorOccurrence[color]++;
+    const isDash = colorOccurrence[color] > 1;
+    return { driver, color, isDash };
+  });
 
   const chartHeight = 700;
-  const rowHeight = chartHeight / filteredStartingPositions.length;
 
   return (
     <Box>
-      <Box sx={{ mb: 2, textAlign: 'center' }}>
-        <Typography variant="body2" color="text.secondary">
-          Медиана круга: {medianLapTime.toFixed(3)}с | ↑ быстрее среднего | ↓ медленнее | Пересечение = обгон
-        </Typography>
-      </Box>
-
       <Stack direction="row" spacing={1}>
         <Paper variant="outlined" sx={{ width: 85, height: chartHeight, overflow: 'hidden', bgcolor: '#fafafa', display: 'flex', flexDirection: 'column' }}>
-          <Box sx={{ textAlign: 'center', py: 1, bgcolor: '#e0e0e0', fontWeight: 'bold', fontSize: '0.7rem' }}>Старт</Box>
+          <Box sx={{ textAlign: 'center', py: 1, bgcolor: '#e0e0e0', fontWeight: 'bold', fontSize: '0.7rem', fontFamily: CHART_FONT_FAMILY }}>START</Box>
           <Box sx={{ flex: 1, overflow: 'auto' }}>
             {filteredStartingPositions.map((pos) => {
-              const color = driverColors[pos.driverCode];
+              const color = getDriverColorByCode(pos.driverCode);
               const textColor = getTextColor(color);
               return (
                 <Box key={pos.pos} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1, height: '15px', minHeight: '26px', borderBottom: '1px solid #eee', backgroundColor: color, color: textColor }}>
-                  <Typography variant="caption" sx={{ fontWeight: 'bold', fontSize: '0.7rem' }}>{pos.pos}</Typography>
-                  <Typography variant="caption" sx={{ fontWeight: 'bold', fontSize: '0.7rem' }}>{pos.driverCode}</Typography>
+                  <Typography variant="caption" sx={{ fontWeight: 'bold', fontSize: '0.7rem', fontFamily: CHART_FONT_FAMILY }}>{pos.pos}</Typography>
+                  <Typography variant="caption" sx={{ fontWeight: 'bold', fontSize: '0.7rem', fontFamily: CHART_FONT_FAMILY }}>{pos.driverCode}</Typography>
                 </Box>
               );
             })}
@@ -353,33 +356,88 @@ const GapChart: React.FC<GapChartProps> = ({
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={chartData} margin={{ top: 20, right: 40, left: 0, bottom: 40 }}>
               <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="lap" label={{ value: 'Номер круга', position: 'insideBottom', offset: -15, fontSize: 12 }} tick={{ fontSize: 11 }} interval={Math.floor(chartData.length / 15)} />
+              <XAxis
+                dataKey="lap"
+                label={{ value: 'LAP NUMBER', position: 'insideBottom', offset: -15, fontSize: 12, fontFamily: CHART_FONT_FAMILY, fontWeight: 600 }}
+                tick={{ fontSize: 11, fontFamily: CHART_FONT_FAMILY, fontWeight: 500 }}
+                interval={Math.floor(chartData.length / 15)}
+              />
               <YAxis hide={true} domain={[0, 100]} />
-              <Tooltip content={<CustomTooltip />} />
-              {selectedDrivers.map((driver, index) => (
-                <Line key={driver} type="monotone" dataKey={driver} name={driver} stroke={colorPalette[index % colorPalette.length]} strokeWidth={2} dot={false} activeDot={{ r: 5, fill: colorPalette[index % colorPalette.length], stroke: 'white', strokeWidth: 2 }} connectNulls={true} />
-              ))}
-              <Line type="monotone" dataKey="+1 Lap" name="+1 Lap" stroke="#ff0000" strokeWidth={2} strokeDasharray="5 5" dot={false} connectNulls={true} />
+              <Tooltip content={<CustomTooltip formatTime={(v) => v} />} />
+              {driversWithDash.map(({ driver, color, isDash }) => {
+                const textColor = getTextColor(color);
+                const needsOutline = color === '#FFFFFF' || color === '#FFF' || textColor === '#000';
+                return (
+                  <Line
+                    key={driver}
+                    type="monotone"
+                    dataKey={driver}
+                    name={driver}
+                    stroke={color}
+                    strokeWidth={2}
+                    strokeDasharray={isDash ? '5 5' : 'none'}
+                    dot={false}
+                    activeDot={{ r: 5, fill: color, stroke: needsOutline ? '#333' : 'white', strokeWidth: 2 }}
+                    connectNulls={true}
+                  />
+                );
+              })}
+              <Line
+                type="monotone"
+                dataKey="+1 Lap"
+                name="+1 Lap"
+                stroke="#ff0000"
+                strokeWidth={2}
+                strokeDasharray="5 5"
+                dot={false}
+                connectNulls={true}
+              />
             </LineChart>
           </ResponsiveContainer>
         </Box>
       </Stack>
 
-      <Box sx={{ width: '100%', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5, mt: 3, pt: 1, borderTop: '1px solid', borderColor: 'divider' }}>
-        {selectedDrivers.map((driver, index) => {
-          const color = colorPalette[index % colorPalette.length];
-          return (
-            <Box key={driver} sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.5, borderRadius: 1, bgcolor: `${color}10`, border: `1px solid ${color}30` }}>
-              <Box sx={{ width: 12, height: 12, backgroundColor: color, borderRadius: '2px' }} />
-              <Typography variant="caption" sx={{ fontWeight: 'medium', fontSize: '0.75rem' }}>{driver}</Typography>
-            </Box>
-          );
-        })}
-        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.5, borderRadius: 1, bgcolor: '#ff000010', border: '1px solid #ff000030' }}>
-          <Box sx={{ width: 12, height: 12, backgroundColor: '#ff0000', borderRadius: '2px' }} />
-          <Typography variant="caption" sx={{ fontWeight: 'medium', fontSize: '0.75rem' }}>+1 круг</Typography>
-        </Box>
+      <Box sx={{ width: '100%', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5, mt: -2, pt: 1 }}>
+  {driversWithDash.map(({ driver, color, isDash }) => {
+    const textColor = getTextColor(color);
+    const needsOutline = color === '#FFFFFF' || color === '#FFF' || textColor === '#000';
+
+    // Приоритет: пунктирная обводка (для дубликатов) важнее, чем обводка для светлых цветов
+    let borderStyle = 'none';
+    if (isDash) {
+      borderStyle = `2px dashed ${needsOutline ? '#333' : color}`;
+    } else if (needsOutline) {
+      borderStyle = `1px solid #333`;
+    }
+
+    return (
+      <Box
+        key={driver}
+        sx={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 0.5,
+          px: 1.5,
+          py: 0.5,
+          borderRadius: 1,
+          bgcolor: color,
+          border: borderStyle,
+          boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
+        }}
+      >
+        <Box sx={{ width: 12, height: 12, backgroundColor: color, borderRadius: '2px' }} />
+        <Typography variant="caption" sx={{ fontWeight: 'medium', fontSize: '0.75rem', fontFamily: CHART_FONT_FAMILY, color: textColor, textAlign: 'center' }}>
+          {driver}
+        </Typography>
       </Box>
+    );
+  })}
+  <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.5, borderRadius: 1, bgcolor: '#ff000010', border: '1px solid #ff000030' }}>
+    <Box sx={{ width: 12, height: 12, backgroundColor: '#ff0000', borderRadius: '2px' }} />
+    <Typography variant="caption" sx={{ fontWeight: 'medium', fontSize: '0.75rem', fontFamily: CHART_FONT_FAMILY }}>+1 LAP</Typography>
+  </Box>
+</Box>
     </Box>
   );
 };

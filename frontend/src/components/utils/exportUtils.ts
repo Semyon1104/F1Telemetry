@@ -1,5 +1,5 @@
 // frontend/src/utils/exportUtils.ts
-import html2canvas from 'html2canvas';
+import domtoimage from 'dom-to-image';
 
 export const handleExportPNG = async (
   elementRef: React.RefObject<HTMLDivElement | null>,
@@ -16,12 +16,36 @@ export const handleExportPNG = async (
       button.setAttribute('disabled', 'true');
     }
 
-    // Просто делаем скриншот, без лишних манипуляций
-    const canvas = await html2canvas(elementRef.current, {
-      scale: 2,
-      backgroundColor: '#ffffff',
-      useCORS: true,
-      logging: false
+    // Небольшая задержка для рендеринга
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    // Получаем размеры элемента
+    const node = elementRef.current;
+    const width = node.offsetWidth;
+    const height = node.offsetHeight;
+
+    // Увеличиваем масштаб для лучшего качества (4x вместо 1)
+    const scale = 4;
+
+    // Создаём canvas с нужным размером
+    const canvas = document.createElement('canvas');
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+
+    const dataUrl = await domtoimage.toPng(node, {
+      quality: 1,
+      bgcolor: '#cfcfcf',
+      style: {
+        'font-family': "'Formula1-Bold_web_0', 'Formula1-Regular_web_0', sans-serif",
+        'transform': `scale(${scale})`,
+        'transform-origin': 'top left',
+        'width': `${width}px`,
+        'height': `${height}px`
+      },
+      width: width * scale,
+      height: height * scale
     });
 
     const link = document.createElement('a');
@@ -36,7 +60,7 @@ export const handleExportPNG = async (
     }
 
     link.download = fileName;
-    link.href = canvas.toDataURL();
+    link.href = dataUrl;
     link.click();
 
   } catch (error) {
