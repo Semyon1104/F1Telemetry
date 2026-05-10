@@ -11,9 +11,6 @@
   --shadow:
     rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
 
   font: 18px/145% var(--sans);
   letter-spacing: 0.18px;
@@ -64,6 +61,102 @@
 
 body {
   margin: 0;
+
+}
+
+@font-face {
+  font-family: 'Formula1-Bold_web_0';
+  src: url('./assets/fonts/Formula1-Bold_web_0.ttf') format('TrueType');
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Formula1-Wide_web_0';
+  src: url('./assets/fonts/Formula1-Wide_web_0.ttf') format('TrueType');
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Formula1-Regular_web_0';
+  src: url('./assets/fonts/Formula1-Regular_web_0.ttf') format('TrueType');
+  font-weight: 700;
+  font-display: swap;
+}
+
+
+@font-face {
+  font-family: 'Race Sport';
+  src: url('./assets/fonts/RaceSport.ttf') format('TrueType');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'nfsfont';
+  src: url('./assets/fonts/nfsfont.ttf') format('TrueType');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'carbon2';
+  src: url('./assets/fonts/carbon2.otf') format('opentype');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Signwood-Regular';
+  src: url('./assets/fonts/Signwood-Regular.otf') format('opentype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Groboldov';
+  src: url('./assets/fonts/Groboldov.otf') format('opentype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Serpentin DG';
+  src: url('./assets/fonts/SerpentinDG-BoldItalic.otf') format('opentype');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'thevoicefont';
+  src: url('./assets/fonts/thevoicefont.otf') format('opentype');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Titillium Web';
+  src: url('./assets/fonts/TitilliumWeb-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Roboto Mono';
+  src: url('./assets/fonts/RobotoMono-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Roboto Mono';
+  src: url('./assets/fonts/RobotoMono-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
 }
 
 h1,

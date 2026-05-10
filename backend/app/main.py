@@ -8,6 +8,9 @@ import traceback
 import pandas as pd
 from app.services.data_processor import DataProcessor
 from app.models.schemas import PlotRequest
+from fastapi import FastAPI, HTTPException, File, UploadFile, Form
+import shutil
+print(f"Бэкенд использует Python: {sys.executable}")
 import numpy as np
 
 app = FastAPI(title="Racing Telemetry API", version="1.0.0")
@@ -55,7 +58,7 @@ def get_available_races(year: str):
 
             races.append({
                 "folder": item.name,
-                "name": item.name.replace('-', ' ').title(),
+                "name": item.name.replace('-', ' '),
                 "number": race_number
             })
 
@@ -100,7 +103,7 @@ def load_data(year: str, race_folder: str, session_type: str):
                 "year": year,
                 "race_folder": race_folder,
                 "session_type": "race",
-                "name": f"{race_folder.replace('-', ' ').title()} - Гонка"
+                "name": f"{race_folder.replace('-', ' ')} - Гонка"
             }
             print(f"Loaded race: {len(current_processor.laps)} laps, {len(current_processor.drivers)} drivers")
 
@@ -121,7 +124,7 @@ def load_data(year: str, race_folder: str, session_type: str):
 
                 "session_type": "qualifying",
 
-                "name": f"{race_folder.replace('-', ' ').title()} - Квалификация"
+                "name": f"{race_folder.replace('-', ' ')} - Квалификация"
 
             }
 
@@ -153,7 +156,7 @@ def load_data(year: str, race_folder: str, session_type: str):
                 "year": year,
                 "race_folder": race_folder,
                 "session_type": "sprint",
-                "name": f"{race_folder.replace('-', ' ').title()} - Спринт"
+                "name": f"{race_folder.replace('-', ' ')} - Спринт"
             }
             print(f"Loaded sprint: {len(current_processor.laps)} laps, {len(current_processor.drivers)} drivers")
 
@@ -174,7 +177,7 @@ def load_data(year: str, race_folder: str, session_type: str):
 
                 "session_type": "sprint_qualifying",
 
-                "name": f"{race_folder.replace('-', ' ').title()} - Спринт-квалификация"
+                "name": f"{race_folder.replace('-', ' ')} - Спринт-квалификация"
 
             }
 
@@ -550,3 +553,197 @@ async def get_qualifying(race_key: str, year: str = "2026"):
     except Exception as e:
         print(f"Ошибка: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+
+@app.get("/api/race-result/{race_key}")
+async def get_race_result(race_key: str, year: str = "2026", session: str = "race"):
+    """Возвращает данные из race_classification.csv"""
+    try:
+        year_dir = DATA_DIR / year
+
+        import re
+        match = re.match(r'^(\d+)', race_key)
+        if match:
+            race_number = match.group(1)
+            race_folder = None
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and folder.name.startswith(race_number):
+                    race_folder = folder
+                    break
+        else:
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and race_key.lower() in folder.name.lower():
+                    race_folder = folder
+                    break
+
+        if not race_folder:
+            raise HTTPException(status_code=404, detail=f"Гонка не найдена: {race_key}")
+
+        if session == 'sprint':
+            search_folders = ['sprint']
+        else:
+            search_folders = ['race']
+
+        for subdir in search_folders:
+            csv_path = race_folder / subdir / "race_classification.csv"
+            if csv_path.exists():
+                df = pd.read_csv(csv_path, encoding='utf-8-sig')
+                df = df.replace({pd.NA: None, float('nan'): None})
+                return {"status": "success", "data": df.to_dict('records')}
+
+        raise HTTPException(status_code=404, detail="Файл результатов не найден")
+    except Exception as e:
+        print(f"Ошибка: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# backend/main.py
+
+@app.post("/api/parse-fast-result")
+async def parse_fast_result(request: dict):
+    """Запускает парсинг быстрых результатов из test.png"""
+    try:
+        year = request.get('year')
+        race_folder = request.get('race_folder')
+        session_type = request.get('session_type')
+
+        if not year or not race_folder or not session_type:
+            raise HTTPException(status_code=400, detail="Не указаны год, этап и тип сессии")
+
+        # Путь к test.png
+        image_path = DATA_DIR / year / race_folder / session_type / "test.png"
+
+        if not image_path.exists():
+            raise HTTPException(status_code=404, detail=f"test.png не найден: {image_path}")
+
+        # ✅ ИСПРАВЛЕННЫЙ ПУТЬ К ПАРСЕРУ
+        # Парсер лежит в backend/fia_parser/, а не в backend/app/fia_parser/
+        parser_path = Path(__file__).parent.parent / "fia_parser" / "fast_result_parser.py"
+
+        print(f"🔍 Путь к парсеру: {parser_path}")
+        print(f"Файл существует: {parser_path.exists()}")
+
+        if not parser_path.exists():
+            raise HTTPException(status_code=404, detail=f"Парсер не найден: {parser_path}")
+        python_path = r"C:\Users\user\AppData\Local\Programs\Python\Python310\python.exe"
+        print(f"Бэкенд использует Python: {sys.executable}")
+
+        # Запускаем парсер
+        result = subprocess.run(
+            [sys.executable, str(parser_path), "--path", str(image_path)],
+            capture_output=True,
+            text=True,
+            timeout=300
+        )
+
+        print(f"📤 STDOUT: {result.stdout}")
+        print(f"⚠️ STDERR: {result.stderr}")
+
+        if result.returncode == 0:
+            output_file = image_path.parent / "fast_result.xlsx"
+            return {
+                "status": "success",
+                "message": "Результаты успешно распознаны",
+                "output": str(output_file)
+            }
+        else:
+            return {
+                "status": "error",
+                "message": result.stderr or "Ошибка распознавания"
+            }
+
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=408, detail="Превышено время ожидания")
+    except Exception as e:
+        print(f"Ошибка: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/fast-result/{race_key}")
+async def get_fast_result(race_key: str, year: str = "2026", session: str = "race"):
+    """Возвращает данные из fast_result.xlsx"""
+    try:
+        year_dir = DATA_DIR / year
+
+        import re
+        match = re.match(r'^(\d+)', race_key)
+        if match:
+            race_number = match.group(1)
+            race_folder = None
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and folder.name.startswith(race_number):
+                    race_folder = folder
+                    break
+        else:
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and race_key.lower() in folder.name.lower():
+                    race_folder = folder
+                    break
+
+        if not race_folder:
+            raise HTTPException(status_code=404, detail=f"Гонка не найдена: {race_key}")
+
+        if session == 'sprint':
+            search_folders = ['sprint']
+        else:
+            search_folders = ['race']
+
+        for subdir in search_folders:
+            csv_path = race_folder / subdir / "fast_result.csv"
+            if csv_path.exists():
+                df = pd.read_csv(csv_path, encoding='utf-8-sig')
+
+                # 🔧 Если DataFrame пустой, но есть колонки - преобразуем колонки в строки данных
+                if len(df) == 0 and len(df.columns) > 0:
+                    # Преобразуем колонки в список гонщиков
+                    drivers = df.columns.tolist()
+                    df = pd.DataFrame({
+                        'Pos': [str(i + 1) for i in range(len(drivers))],
+                        'Driver': drivers
+                    })
+
+                df = df.replace({pd.NA: None, float('nan'): None})
+                return {"status": "success", "data": df.to_dict('records')}
+
+        return {"status": "success", "data": []}
+    except Exception as e:
+        print(f"Ошибка: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/upload-driver-photo")
+async def upload_driver_photo(
+        driverCode: str = Form(...),
+        photo: UploadFile = File(...)
+):
+    """Загружает фото гонщика в public/photos/"""
+    try:
+        # Путь к папке с фото
+        photos_dir = Path(__file__).parent.parent.parent / "frontend" / "public" / "photos"
+        photos_dir.mkdir(parents=True, exist_ok=True)
+
+        # Определяем расширение файла
+        ext = photo.filename.split('.')[-1].lower()
+        if ext not in ['png', 'jpg', 'jpeg', 'webp']:
+            raise HTTPException(status_code=400, detail="Неподдерживаемый формат")
+
+        # Сохраняем файл
+        filename = f"{driverCode.lower()}.{ext}"
+        file_path = photos_dir / filename
+
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(photo.file, buffer)
+
+        # Также сохраняем копию как png для единообразия (опционально)
+        if ext != 'png':
+            from PIL import Image
+            img = Image.open(file_path)
+            png_path = photos_dir / f"{driverCode.lower()}.png"
+            img.save(png_path, 'PNG')
+
+        return {"status": "success", "message": f"Фото для {driverCode} загружено"}
+
+    except Exception as e:
+        print(f"Ошибка: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+

@@ -16,30 +16,25 @@ import DownloadIcon from '@mui/icons-material/Download';
 import Watermark from '../common/Watermark';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
 import { handleExportPNG } from '../utils/exportUtils';
+import { getDriverEmblem,  getDriverPhoto } from '../../utils/driverAssets';
 
 // ============================================================
 // 🎨 ЦЕНТРАЛИЗОВАННЫЕ СТИЛИ ШРИФТОВ
 // ============================================================
-// Меняй здесь — меняется везде!
 const TYPOGRAPHY = {
-  // Основной шрифт для всей таблицы
   family: {
-    primary: "'Oswald', 'Roboto Condensed', sans-serif",      // для названий, номеров, позиций
-    mono: "'JetBrains Mono', 'Roboto Mono', 'Fira Code', monospace", // для времён и интервалов
-    accent: "'Oswald', 'Montserrat', sans-serif"                    // для заголовков, акцентов
+    primary: "'Formula1-Regular_web_0'",
+    mono: "'Formula1-Bold_web_0', 'JetBrains Mono', monospace",
+    accent: "'Formula1-Bold_web_0', 'Titillium Web', sans-serif"
   },
-
-  // Размеры шрифтов
   size: {
-    header: '0.7rem',      // заголовки колонок
-    driver: '0.85rem',     // имена гонщиков
-    number: '0.9rem',      // позиция и номер
-    time: '0.75rem',       // времена Q1/Q2/Q3
-    gap: '0.7rem',         // интервалы
-    chip: '0.55rem'        // чип с кодом гонщика
+    header: '0.8rem',
+    driver: '0.9rem',
+    number: '1rem',
+    time: '0.75rem',
+    gap: '0.7rem',
+    chip: '0.6rem'
   },
-
-  // Толщина шрифта
   weight: {
     header: 700,
     driver: 700,
@@ -48,43 +43,14 @@ const TYPOGRAPHY = {
     gap: 600,
     chip: 600
   },
-
-  // Межбуквенный интервал
   letterSpacing: {
     header: '0.5px',
     driver: '-0.01em',
-    number: '-0.02em',
+    number: '0rem',
     time: 'normal',
     gap: 'normal'
   }
 };
-
-// Красивые варианты шрифтов (раскомментируй нужный):
-//
-// 1. МОДЕРН / ГЕОМЕТРИЧЕСКИЙ:
- //   primary: "'Montserrat', 'Inter', sans-serif"
-//   mono: "'JetBrains Mono', monospace"
-//
-// 2. СПОРТИВНЫЙ / ПЛОТНЫЙ:
-    // primary: "'Oswald', 'Roboto Condensed', sans-serif"
-   //  mono: "'Roboto Mono', monospace"
-//
-// 3. ЭЛЕГАНТНЫЙ / ПРЕМИАЛЬНЫЙ:
-//    primary: "'Playfair Display', 'Times New Roman', serif"
-//    mono: "'Courier New', monospace"
-//
-// 4. СТРОГИЙ / КОРПОРАТИВНЫЙ:
-//    primary: "'Inter', 'Segoe UI', system-ui"
-//    mono: "'Fira Code', monospace"
-//
-// 5. АГРЕССИВНЫЙ / F1 СТИЛЬ:
-//    primary: "'Titillium Web', 'Roboto Condensed', sans-serif"
-//    mono: "'Roboto Mono', monospace"
-// ============================================================
-
-// ... остальные функции (getDriverCode, isValidTime, timeToSeconds, formatTimeFromSeconds, formatTimeForTable, formatGap) без изменений
-
-
 
 interface QualifyingDashboardProps {
   data: any[];
@@ -122,15 +88,11 @@ const formatTimeFromSeconds = (seconds: number): string => {
   return `${minutes}:${secs.padStart(6, '0')}`;
 };
 
-// Форматирование времени для отображения в таблице (с минутами)
 const formatTimeForTable = (timeStr: string): string => {
   if (!isValidTime(timeStr)) return '-';
-  // Если время уже в формате M:SS.mmm, возвращаем как есть
-  // Если в формате SS.mmm, добавляем 0:
   if (timeStr.includes(':')) {
     return timeStr;
   }
-  // Если нет двоеточия, значит это только секунды (менее 60 секунд)
   const seconds = parseFloat(timeStr);
   if (!isNaN(seconds) && seconds < 60) {
     return `0:${seconds.toFixed(3).padStart(6, '0')}`;
@@ -149,22 +111,6 @@ const formatGap = (gap: number): string => {
   return `+${minutes}:${seconds.padStart(6, '0')}`;
 };
 
-
-const isBestInSession = (timeStr: string, session: string): boolean => {
-  if (!isValidTime(timeStr)) return false;
-
-  const currentTime = timeToSeconds(timeStr);
-  const sessionTimes = data
-    .filter(row => isValidTime(row[`${session}_Time`]))
-    .map(row => timeToSeconds(row[`${session}_Time`]));
-
-  if (sessionTimes.length === 0) return false;
-  const bestTime = Math.min(...sessionTimes);
-
-  return currentTime === bestTime;
-};
-
-
 const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
   data,
   title,
@@ -175,6 +121,21 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
   const dashboardRef = useRef<HTMLDivElement>(null);
   const [viewMode, setViewMode] = useState<'table' | 'gap'>('table');
   const [gapMode, setGapMode] = useState<'previous' | 'leader'>('previous');
+
+  // ✅ Функция проверки лучшего времени — теперь ВНУТРИ компонента
+  const isBestInSession = (timeStr: string, session: string): boolean => {
+    if (!isValidTime(timeStr)) return false;
+
+    const currentTime = timeToSeconds(timeStr);
+    const sessionTimes = data
+      .filter(row => isValidTime(row[`${session}_Time`]))
+      .map(row => timeToSeconds(row[`${session}_Time`]));
+
+    if (sessionTimes.length === 0) return false;
+    const bestTime = Math.min(...sessionTimes);
+
+    return currentTime === bestTime;
+  };
 
   const getPositionGaps = () => {
     const gaps: { [key: number]: number } = {};
@@ -259,12 +220,12 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
   };
 
   const getGapBgColor = (pos: number): string => {
-    const gap = positionGaps[pos];
-    if (!gap) return 'transparent';
-    if (gap > 0) return `${getGapColor(pos)}10`;
-    if (gap < 0) return `${getGapColor(pos)}10`;
-    return 'transparent';
-  };
+  const gap = positionGaps[pos];
+  if (!gap) return '#f0f0f0';
+  if (gap > 0) return '#e8f5e9';   // ← светло-зелёный фон для положительного интервала
+  if (gap < 0) return '#ffebee';   // ← светло-красный фон для отрицательного интервала
+  return '#f0f0f0';
+};
 
   return (
     <Box>
@@ -311,7 +272,6 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
       >
         <Watermark opacity={0.04} color="#000" />
 
-        {/* Header */}
         <Box sx={{ mb: 3, textAlign: 'center' }}>
           <Typography
             variant="h5"
@@ -320,7 +280,6 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
               fontSize: '1.2rem',
               fontWeight: 800,
               letterSpacing: '-0.02em',
-              textTransform: 'uppercase',
               fontFamily: TYPOGRAPHY.family.accent
             }}
           >
@@ -333,7 +292,6 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
             letterSpacing: '0.3px',
             fontFamily: TYPOGRAPHY.family.primary
           }}>
-            {circuitName} • {year} • {date || 'Qualifying Session'}
           </Typography>
         </Box>
 
@@ -389,7 +347,6 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
             letterSpacing: TYPOGRAPHY.letterSpacing.header,
             fontFamily: TYPOGRAPHY.family.primary
           }}>
-            КЛАССИФИКАЦИЯ {viewMode === 'gap' && (gapMode === 'leader' ? '(ОТ ЛИДЕРА)' : '(ОТ ПРЕДЫДУЩЕГО)')}
           </Typography>
 
           <Stack direction="row" spacing={1.5} alignItems="center">
@@ -457,71 +414,163 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
         {/* Table */}
         <Box sx={{ bgcolor: '#ffffff', borderRadius: 2, overflow: 'hidden', border: '1px solid #ececec' }}>
           {/* Заголовки */}
-          <Box sx={{ display: 'grid', gridTemplateColumns: viewMode === 'gap' ? '60px 50px 1fr 100px 100px 100px 110px' : '60px 50px 1fr 100px 100px 100px', bgcolor: '#fafafa', borderBottom: '1px solid #ececec', px: 2, py: 0.8 }}>
-            <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: '#888' }}>Поз</Typography>
-            <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: '#888' }}>№</Typography>
-            <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: '#888' }}>Гонщик</Typography>
-            <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: '#888' }}>Q1</Typography>
-            <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: '#888' }}>Q2</Typography>
-            <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: '#888' }}>Q3</Typography>
-            {viewMode === 'gap' && <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: '#888', textAlign: 'center' }}>Интервал</Typography>}
+          <Box sx={{ display: 'grid', gridTemplateColumns: viewMode === 'gap' ? '30px 80px 250px 1fr 100px 100px 100px 110px' : '60px 50px 250px 1fr 100px 100px 100px', bgcolor: '#fafafa', borderBottom: '1px solid #ececec', px: 2, py: 0.8 }}>
+            <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black' }}>POS</Typography>
+            <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black' }}>No</Typography>
+            <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black' }}>DRIVER</Typography>
+            <Typography> </Typography>
+            <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black' }}>Q1</Typography>
+            <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black' }}>Q2</Typography>
+            <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black' }}>Q3</Typography>
+            {viewMode === 'gap' && <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black', textAlign: 'center' }}>INT</Typography>}
           </Box>
 
           {/* Строки данных */}
-          {data.map((row, idx) => {
-            const driverCode = getDriverCode(row.Driver);
-            const bgColor = getDriverColor(driverCode, year);
-            const pos = parseInt(row.Pos);
-            const isPodium = pos <= 3;
-            const hasQ1 = isValidTime(row.Q1_Time);
-            const hasQ2 = isValidTime(row.Q2_Time);
-            const hasQ3 = isValidTime(row.Q3_Time);
-            const gap = positionGaps[pos];
-            const hasGap = gap !== undefined && pos !== 1;
+{data.map((row, idx) => {
+  const driverCode = getDriverCode(row.Driver);
+  const bgColor = getDriverColor(driverCode, year);
+  const textColor = getTextColor(bgColor); // ← вычисляем цвет текста
+  const pos = parseInt(row.Pos);
+  const isPodium = pos <= 3;
+  const hasQ1 = isValidTime(row.Q1_Time);
+  const hasQ2 = isValidTime(row.Q2_Time);
+  const hasQ3 = isValidTime(row.Q3_Time);
+  const gap = positionGaps[pos];
+  const hasGap = gap !== undefined && pos !== 1;
 
-            return (
-              <Box key={idx} sx={{ display: 'grid', gridTemplateColumns: viewMode === 'gap' ? '60px 50px 1fr 100px 100px 100px 110px' : '60px 50px 1fr 100px 100px 100px', alignItems: 'center', px: 2, py: 0.6, borderBottom: idx === data.length - 1 ? 'none' : '1px solid #f0f0f0', bgcolor: isPodium ? `${bgColor}08` : 'transparent' }}>
-                {/* Позиция */}
-                <Typography sx={{ fontSize: TYPOGRAPHY.size.number, fontWeight: TYPOGRAPHY.weight.number, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.number, color: isPodium ? '#c62828' : '#333' }}>
-                  {pos}
-                </Typography>
+  return (
+    <Box key={idx} sx={{
+      display: 'grid',
+      gridTemplateColumns: viewMode === 'gap' ? '30px 150px 250px 1fr 100px 100px 100px 110px' : '30px 150px 250px 1fr 100px 100px 100px',
+      alignItems: 'center',
+      px: 2,
+      py: 0.6,
+      borderBottom: '1px solid black',
+      background: `linear-gradient(90deg, ${bgColor}cc 0%, ${bgColor} 60%, ${bgColor} 60%, ${bgColor}ff 100%)`,
+      //'& > *': { outline: '1px solid rgba(255,0,0,0.5)' }
 
-                {/* Номер */}
-                <Typography sx={{ fontSize: TYPOGRAPHY.size.number, fontWeight: TYPOGRAPHY.weight.number, fontFamily: TYPOGRAPHY.family.mono, color: '#666' }}>
-                  {row.No}
-                </Typography>
+    }}>
+    <Typography sx={{
+  fontSize: '1rem',
+  fontWeight: TYPOGRAPHY.weight.number,
+  fontFamily: TYPOGRAPHY.family.mono,
+  letterSpacing: TYPOGRAPHY.letterSpacing.number,
+  color: '#fff',
+  bgcolor: '#c62828',
+  mx: -2,
+  my: -0.6,
+  py: 0.6,
+  px: 2,
+  height: '24px',
+  width: 'calc(100% - 20px)',  // ← фон на 8px короче справа
+}}>
+  {pos}
+</Typography>
 
-                {/* Гонщик */}
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
-                  <Box sx={{ width: 9, height: 9, borderRadius: '50%', bgcolor: bgColor }} />
-                  <Typography sx={{ fontSize: TYPOGRAPHY.size.driver, fontWeight: TYPOGRAPHY.weight.driver, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.driver, color: '#1a1a1a' }}>
-                    {row.Driver}
-                  </Typography>
-                  <Chip label={driverCode} size="small" sx={{ height: 14, fontSize: TYPOGRAPHY.size.chip, fontWeight: TYPOGRAPHY.weight.chip, bgcolor: `${bgColor}15`, color: bgColor, fontFamily: TYPOGRAPHY.family.primary, '& .MuiChip-label': { px: 0.6, py: 0 } }} />
-                </Box>
+      {/* Номер */}
+      <Typography sx={{
+  fontSize: '1.7rem',      // ← увеличенный шрифт
+  fontWeight: TYPOGRAPHY.weight.number,
+  fontFamily: TYPOGRAPHY.family.mono,
+  color: textColor,
+  lineHeight: 0,            // ← уменьшаем межстрочный интервал
+  py: 0,                    // ← убираем вертикальные отступы
 
-                {/* Времена */}
-                <Typography sx={{ fontSize: TYPOGRAPHY.size.time, fontWeight: TYPOGRAPHY.weight.time, fontFamily: TYPOGRAPHY.family.mono, letterSpacing: TYPOGRAPHY.letterSpacing.time, color: hasQ1 ? '#333' : '#ccc' }}>
-                  {hasQ1 ? formatTimeForTable(row.Q1_Time) : '-'}
-                </Typography>
-                <Typography sx={{ fontSize: TYPOGRAPHY.size.time, fontWeight: TYPOGRAPHY.weight.time, fontFamily: TYPOGRAPHY.family.mono, letterSpacing: TYPOGRAPHY.letterSpacing.time, color: hasQ2 ? '#333' : '#ccc' }}>
-                  {hasQ2 ? formatTimeForTable(row.Q2_Time) : '-'}
-                </Typography>
-                <Typography sx={{ fontSize: TYPOGRAPHY.size.time, fontWeight: TYPOGRAPHY.weight.time, fontFamily: TYPOGRAPHY.family.mono, letterSpacing: TYPOGRAPHY.letterSpacing.time, color: hasQ3 ? '#c62828' : '#ccc' }}>
-                  {hasQ3 ? formatTimeForTable(row.Q3_Time) : '-'}
-                </Typography>
+}}>
+  {row.No}
+</Typography>
 
-                {/* Интервал */}
-                {viewMode === 'gap' && (
-                  <Box sx={{ textAlign: 'center', bgcolor: getGapBgColor(pos), py: 0.3, borderRadius: 1.5, mx: 1 }}>
-                    <Typography sx={{ fontSize: TYPOGRAPHY.size.gap, fontWeight: TYPOGRAPHY.weight.gap, fontFamily: TYPOGRAPHY.family.mono, letterSpacing: TYPOGRAPHY.letterSpacing.gap, color: getGapColor(pos) }}>
-                      {pos === 1 ? '—' : (hasGap ? formatGap(gap) : '-')}
-                    </Typography>
-                  </Box>
-                )}
-              </Box>
-            );
-          })}
+      {/* Гонщик */}
+<Typography sx={{
+  fontSize: '1.2rem',
+  fontWeight: TYPOGRAPHY.weight.driver,
+  fontFamily: TYPOGRAPHY.family.primary,
+  letterSpacing: TYPOGRAPHY.letterSpacing.driver,
+  color: textColor,
+  lineHeight: 1,
+  py: 0,
+  whiteSpace: 'nowrap',
+  textAlign: 'left',
+}}>
+  {row.Driver}
+</Typography>
+
+{/* Эмблема */}
+<Box
+  component="img"
+  src={getDriverEmblem(driverCode)}
+  sx={{
+    height: 24,
+    width: 'auto',
+    objectFit: 'contain',
+    display: 'block',
+    my: 'auto',
+    margin: '0 auto',             // ← центрирование по горизонтали
+    alignSelf: 'center',
+  }}
+/>
+
+     {/* Q1 */}
+<Typography sx={{
+  fontSize: '1.1rem',
+  fontWeight: TYPOGRAPHY.weight.time,
+  fontFamily: TYPOGRAPHY.family.mono,
+  letterSpacing: TYPOGRAPHY.letterSpacing.time,
+  color: hasQ1 ? (isBestInSession(row.Q1_Time, 'Q1') ? '#9c27b0' : textColor) : '#ccc',
+  lineHeight: 0,
+  py: 0,
+  textAlign: 'right',   // ← добавить
+}}>
+  {hasQ1 ? formatTimeForTable(row.Q1_Time) : '-'}
+</Typography>
+
+{/* Q2 */}
+<Typography sx={{
+  fontSize: '1.1rem',
+  fontWeight: TYPOGRAPHY.weight.time,
+  fontFamily: TYPOGRAPHY.family.mono,
+  letterSpacing: TYPOGRAPHY.letterSpacing.time,
+  color: hasQ2 ? (isBestInSession(row.Q2_Time, 'Q2') ? '#9c27b0' : textColor) : '#ccc',
+  lineHeight: 0,
+  py: 0,
+  textAlign: 'right',   // ← добавить
+}}>
+  {hasQ2 ? formatTimeForTable(row.Q2_Time) : '-'}
+</Typography>
+
+{/* Q3 */}
+<Typography sx={{
+  fontSize: '1.1rem',
+  fontWeight: TYPOGRAPHY.weight.time,
+  fontFamily: TYPOGRAPHY.family.mono,
+  letterSpacing: TYPOGRAPHY.letterSpacing.time,
+  color: hasQ3 ? (isBestInSession(row.Q3_Time, 'Q3') ? '#9c27b0' : (isPodium ? '#ffd700' : textColor)) : '#ccc',
+  lineHeight: 0,
+  py: 0,
+  textAlign: 'right',   // ← добавить
+}}>
+  {hasQ3 ? formatTimeForTable(row.Q3_Time) : '-'}
+</Typography>
+
+      {/* Интервал */}
+      {viewMode === 'gap' && (
+        <Box sx={{ textAlign: 'center', bgcolor: getGapBgColor(pos), py: 0.3, borderRadius: 1.5, mx: 1 }}>
+          <Typography sx={{
+            fontSize: '0.9rem',
+            fontWeight: TYPOGRAPHY.weight.gap,
+            fontFamily: TYPOGRAPHY.family.mono,
+            letterSpacing: TYPOGRAPHY.letterSpacing.gap,
+            color: getGapColor(pos),
+        lineHeight: 1,            // ← уменьшаем межстрочный интервал
+  py: 0,
+          }}>
+            {pos === 1 ? '—' : (hasGap ? formatGap(gap) : '-')}
+          </Typography>
+        </Box>
+      )}
+    </Box>
+  );
+})}
         </Box>
 
         {/* Footer */}

@@ -12,6 +12,15 @@ import { handleExportPNG } from './utils/exportUtils';
 import GapChart from './race/GapChart';
 import BoxPlotChart from './race/BoxPlotChart';
 
+// Шрифт как в QualifyingDashboard
+const TYPOGRAPHY = {
+  family: {
+    primary: "'Formula1-Regular_web_0'",
+    mono: "'Formula1-Bold_web_0', 'JetBrains Mono', monospace",
+    accent: "'Formula1-Bold_web_0', 'Titillium Web', sans-serif"
+  }
+};
+
 interface LapTimeChartProps {
   data: any;
   selectedDrivers: string[];
@@ -54,12 +63,11 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({
   year = '',
   sessionType = ''
 }) => {
-  const chartRef = useRef<HTMLDivElement>(null);
+  const exportRef = useRef<HTMLDivElement>(null);
   const [paceSubMode, setPaceSubMode] = useState<'line' | 'avg' | 'table' | 'gap' | 'boxplot'>('line');
   const [bestLapsSubMode, setBestLapsSubMode] = useState<'bars' | 'stars' | 'table'>('stars');
   const [removeOutliers, setRemoveOutliers] = useState(false);
   const [colorMode, setColorMode] = useState<'row' | 'column'>('row');
-
 
   useEffect(() => {
     if (chartMode === 'pace') return;
@@ -73,12 +81,12 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({
   if (!data || !data.laps) {
     return (
       <Box sx={{ textAlign: 'center', py: 4 }}>
-        <Typography>Нет данных для отображения</Typography>
+        <Typography sx={{ fontFamily: TYPOGRAPHY.family.primary }}>
+          No data available
+        </Typography>
       </Box>
     );
   }
-
-  // ========== ПОДГОТОВКА ДАННЫХ ==========
 
   // Таблица
   const tableData = data.laps.map((lap: number, index: number) => {
@@ -169,47 +177,45 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({
 
   // Y domain для графика
   let minTime = Infinity;
-let maxTime = -Infinity;
-selectedDrivers.forEach((driver) => {
-  if (data[driver]) {
-    // Используем filteredChartData для расчета домена
-    filteredChartData.forEach((point) => {
-      const time = point[driver];
-      if (time !== null && time !== undefined && !isNaN(time)) {
-        minTime = Math.min(minTime, time);
-        maxTime = Math.max(maxTime, time);
+  let maxTime = -Infinity;
+  selectedDrivers.forEach((driver) => {
+    if (data[driver]) {
+      filteredChartData.forEach((point) => {
+        const time = point[driver];
+        if (time !== null && time !== undefined && !isNaN(time)) {
+          minTime = Math.min(minTime, time);
+          maxTime = Math.max(maxTime, time);
+        }
+      });
+    }
+  });
+
+  if (minTime === Infinity) {
+    selectedDrivers.forEach((driver) => {
+      if (data[driver]) {
+        const validTimes = data[driver].filter((t: number | null) => t !== null);
+        if (validTimes.length > 0) {
+          minTime = Math.min(minTime, Math.min(...validTimes));
+          maxTime = Math.max(maxTime, Math.max(...validTimes));
+        }
       }
     });
   }
-});
 
-// Если после фильтрации нет данных, используем исходные
-if (minTime === Infinity) {
-  selectedDrivers.forEach((driver) => {
-    if (data[driver]) {
-      const validTimes = data[driver].filter((t: number | null) => t !== null);
-      if (validTimes.length > 0) {
-        minTime = Math.min(minTime, Math.min(...validTimes));
-        maxTime = Math.max(maxTime, Math.max(...validTimes));
-      }
-    }
-  });
-}
-
-const range = maxTime - minTime;
-const padding = range * 0.05;
-const yDomain = [minTime - padding, maxTime + padding];
+  const range = maxTime - minTime;
+  const padding = range * 0.05;
+  const yDomain = [minTime - padding, maxTime + padding];
 
   // Domain для среднего темпа
   const computeExpandedDomain = (min: number, max: number, minRange: number): [number, number] => {
-    const range = max - min;
+    const rangeVal = max - min;
     if (!isFinite(min) || !isFinite(max)) return ['auto', 'auto'] as any;
-    if (range <= 0) return [min - minRange / 2, max + minRange / 2];
-    if (range < minRange) {
+    if (rangeVal <= 0) return [min - minRange / 2, max + minRange / 2];
+    if (rangeVal < minRange) {
       const mid = (min + max) / 2;
       return [mid - minRange / 2, mid + minRange / 2];
     }
-    const pad = range * 0.1;
+    const pad = rangeVal * 0.1;
     return [min - pad, max + pad];
   };
   const avgBarsDomain = selectedDrivers.length <= 3 && avgPaceData.length > 1
@@ -233,43 +239,85 @@ const yDomain = [minTime - padding, maxTime + padding];
   const bestLapsUniqueTimes = Array.from(new Set(bestLapsData.map((lap) => lap.time))).sort((a, b) => a - b);
   const bestLapsTickTimes = bestLapsUniqueTimes.length <= 8 ? bestLapsUniqueTimes : undefined;
 
-  const onExport = () => handleExportPNG(chartRef, chartMode, paceSubMode);
+  const onExport = async () => {
+    if (!exportRef.current) return;
+    await handleExportPNG(exportRef, chartMode, paceSubMode, raceTitle);
+  };
+
+  const getHeaderTitle = () => {
+    const sessionName = sessionType === 'sprint' ? 'SPRINT' : 'RACE';
+    let cleanTitle = raceTitle || '';
+    cleanTitle = cleanTitle.replace(/ - (Спринт|Гонка)$/, '');
+    return `${cleanTitle} ${sessionName}`.trim();
+  };
+
+  const getSubtitle = () => {
+    switch (paceSubMode) {
+      case 'line': return 'DRIVERS PACE BY LAP';
+      case 'avg': return 'AVERAGE PACE';
+      case 'table': return 'LAP TIMES TABLE';
+      case 'gap': return 'DRIVERS GAPS';
+      case 'boxplot': return 'BOX PLOT ANALYSIS';
+      default: return '';
+    }
+  };
 
   return (
     <Box>
-      <ExportButton onClick={onExport} />
+      <ExportButton id="export-laptime-btn" onClick={onExport} />
 
-      <Box ref={chartRef} sx={{ width: '100%', bgcolor: 'white', p: 2, borderRadius: 1, position: 'relative' }}>
+      <Box ref={exportRef} sx={{ width: '100%', bgcolor: 'white', p: 2, borderRadius: 1, position: 'relative' }}>
         <Watermark opacity={0.12} />
 
         {chartMode === 'pace' ? (
           <>
-            <Typography variant="h6" gutterBottom sx={{ mb: 2, textAlign: 'center' }}>
-              {raceTitle && `${raceTitle} — `}
-              {paceSubMode === 'line' ? 'Темп гонщиков по кругам' :
-               paceSubMode === 'avg' ? 'Средний темп гонщиков' :
-               'Таблица времен кругов'}
-            </Typography>
+            <Box sx={{ mb: 2, textAlign: 'center' }}>
+              <Typography
+                variant="h6"
+                gutterBottom
+                sx={{
+                  fontFamily: TYPOGRAPHY.family.accent,
+                  fontWeight: 800,
+                  letterSpacing: '-0.02em',
+                  fontSize: '1.2rem',
+                  color: '#e10600',
+                  mb: 0.5
+                }}
+              >
+                {getHeaderTitle()}
+              </Typography>
+              <Typography
+                variant="subtitle1"
+                sx={{
+                  fontFamily: TYPOGRAPHY.family.primary,
+                  fontWeight: 600,
+                  fontSize: '0.85rem',
+                  color: '#333'
+                }}
+              >
+                {getSubtitle()}
+              </Typography>
+            </Box>
 
             {paceSubMode === 'boxplot' ? (
-  <BoxPlotChart
-    data={data}
-    selectedDrivers={selectedDrivers}
-    colorPalette={colorPalette}
-    formatTime={formatTime}
-  />
-) : paceSubMode === 'table' ? (
-  <LapTimeTable
-    data={tableData}
-    selectedDrivers={selectedDrivers}
-    colorPalette={colorPalette}
-    formatTime={formatTime}
-    colorMode={colorMode}
-    removeOutliers={removeOutliers}
-    bestLapsData={bestLapsData}
-    originalData={data}
-  />
-) : paceSubMode === 'line' ? (
+              <BoxPlotChart
+                data={data}
+                selectedDrivers={selectedDrivers}
+                colorPalette={colorPalette}
+                formatTime={formatTime}
+              />
+            ) : paceSubMode === 'table' ? (
+              <LapTimeTable
+                data={tableData}
+                selectedDrivers={selectedDrivers}
+                colorPalette={colorPalette}
+                formatTime={formatTime}
+                colorMode={colorMode}
+                removeOutliers={removeOutliers}
+                bestLapsData={bestLapsData}
+                originalData={data}
+              />
+            ) : paceSubMode === 'line' ? (
               <PaceChart
                 data={filteredChartData}
                 selectedDrivers={selectedDrivers}
@@ -284,40 +332,14 @@ const yDomain = [minTime - padding, maxTime + padding];
                 formatTime={formatTime}
                 domain={avgBarsDomain}
               />
-              ) : (
-  <GapChart
-  raceTitle={raceTitle}
-  year={year}
-  sessionType={sessionType}
-  selectedDrivers={selectedDrivers}
-/>
-)}
-
-            <Box sx={{ mt: 2, position: 'relative', display: 'flex', justifyContent: 'center' }}>
-              <ViewToggle
-  value={paceSubMode}
-  onChange={setPaceSubMode}
-  options={[
-    { value: 'line', label: 'График темпа' },
-    { value: 'avg', label: 'Средний темп' },
-    { value: 'table', label: 'Таблица' },
-    { value: 'gap', label: 'Отрывы' },
-    { value: 'boxplot', label: 'Box-Plot' },
-  ]}
-/>
-              <Box sx={{ position: 'absolute', right: 0, display: 'flex', gap: 2 }}>
-                <SwitchControl
-                  checked={colorMode === 'column'}
-                  onChange={(checked) => setColorMode(checked ? 'column' : 'row')}
-                  label="По гонщикам"
-                />
-                <SwitchControl
-                  checked={removeOutliers}
-                  onChange={setRemoveOutliers}
-                  label="Чистый темп"
-                />
-              </Box>
-            </Box>
+            ) : (
+              <GapChart
+                raceTitle={raceTitle}
+                year={year}
+                sessionType={sessionType}
+                selectedDrivers={selectedDrivers}
+              />
+            )}
           </>
         ) : (
           <BestLapsChart
@@ -339,6 +361,32 @@ const yDomain = [minTime - padding, maxTime + padding];
             sessionType={sessionType}
           />
         )}
+      </Box>
+
+      <Box sx={{ mt: 2, position: 'relative', display: 'flex', justifyContent: 'center' }}>
+        <ViewToggle
+          value={paceSubMode}
+          onChange={setPaceSubMode}
+          options={[
+            { value: 'line', label: 'PACE' },
+            { value: 'avg', label: 'AVERAGE' },
+            { value: 'table', label: 'TABLE' },
+            { value: 'gap', label: 'GAPS' },
+            { value: 'boxplot', label: 'BOX PLOT' },
+          ]}
+        />
+        <Box sx={{ position: 'absolute', right: 0, display: 'flex', gap: 2 }}>
+          <SwitchControl
+            checked={colorMode === 'column'}
+            onChange={(checked) => setColorMode(checked ? 'column' : 'row')}
+            label="BY DRIVER"
+          />
+          <SwitchControl
+            checked={removeOutliers}
+            onChange={setRemoveOutliers}
+            label="CLEAN PACE"
+          />
+        </Box>
       </Box>
     </Box>
   );

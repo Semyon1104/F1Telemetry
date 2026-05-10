@@ -1,23 +1,39 @@
+// frontend/src/components/common/ExportButton.tsx
 import React from 'react';
-import { Button, CircularProgress } from '@mui/material';
+import { Button } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 
 interface ExportButtonProps {
   onClick: () => void;
-  isLoading?: boolean;
+  id?: string;
 }
 
-const ExportButton: React.FC<ExportButtonProps> = ({ onClick, isLoading = false }) => {
+const ExportButton: React.FC<ExportButtonProps> = ({ onClick, id }) => {
   return (
     <Button
-      id="export-btn"
-      variant="contained"
+      id={id || 'export-btn'}
+      variant="outlined"
       startIcon={<DownloadIcon />}
       onClick={onClick}
-      disabled={isLoading}
-      sx={{ textTransform: 'none' }}
+      sx={{
+        textTransform: 'none',
+        fontSize: '0.7rem',
+        fontWeight: 600,
+        letterSpacing: '0.5px',
+        px: 2.5,
+        py: 0.8,
+        borderRadius: 2,
+        border: '1px solid #d0d0d0',
+        color: '#333',
+        backgroundColor: '#fff',
+        '&:hover': {
+          backgroundColor: '#f5f5f5',
+          border: '1px solid #bdbdbd'
+        },
+        '& .MuiButton-startIcon svg': { fontSize: '1rem' }
+      }}
     >
-      {isLoading ? <CircularProgress size={24} /> : 'Сохранить график как PNG'}
+      СОХРАНИТЬ КАК PNG
     </Button>
   );
 };

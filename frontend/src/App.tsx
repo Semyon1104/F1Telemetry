@@ -40,6 +40,9 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import DriverSelector from './components/DriverSelector';
 import LapTimeChart from './components/LapTimeChart';
 import QualifyingTable from './components/qualifying/QualifyingTable';
+import RaceResultTable from './components/race/RaceResultTable';
+import FastResultTable from './components/race/FastResultTable';
+import StartingGrid from './components/qualifying/StartingGrid';
 import {
   getYears, getRaces, getSessions, loadRace, getCurrent,
   getDrivers, getPlotData, reloadData
@@ -69,6 +72,10 @@ function App() {
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [qualifyingTableData, setQualifyingTableData] = useState<any[] | null>(null);
+  const [displayMode, setDisplayMode] = useState<'chart' | 'result'>('result'); // по умолчанию показываем результат
+const [fastResultData, setFastResultData] = useState<any[] | null>(null);
+const [fastResultLoading, setFastResultLoading] = useState(false);
+const [qualifyingMode, setQualifyingMode] = useState<'table' | 'grid'>('table');
 
   // Состояния для диалога обновления
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
@@ -150,7 +157,7 @@ function App() {
     setLoading(true);
     setError(null);
     setChartData(null);
-    setQualifyingTableData(null); // очищаем таблицу
+    setQualifyingTableData(null);
     setDrivers([]);
     setSelectedDrivers([]);
 
@@ -164,12 +171,17 @@ function App() {
           const driverNames = driversList.map((d) => d.name);
           setDrivers(driverNames);
           setSelectedDrivers(driverNames.slice(0, 3));
+          const raceKey = encodeURIComponent(selectedRace);
+          const fastResultResponse = await fetch(`http://localhost:8000/api/fast-result/${raceKey}?year=${selectedYear}&session=${selectedSession}`);
+          const fastResultDataJson = await fastResultResponse.json();
+          if (fastResultDataJson.status === 'success' && fastResultDataJson.data && fastResultDataJson.data.length > 0) {
+            setFastResultData(fastResultDataJson.data);
+          }
         } else if (selectedSession === 'qualifying' || selectedSession === 'sprint_qualifying') {
-  // Сразу показываем таблицу, без дополнительной кнопки "Построить"
-  if (result.current.qualifying_data) {
-    setQualifyingTableData(result.current.qualifying_data);
-  }
-}
+          if (result.current.qualifying_data) {
+            setQualifyingTableData(result.current.qualifying_data);
+          }
+        }
       }
     } catch (err) {
       setError('Ошибка загрузки данных');
@@ -179,6 +191,31 @@ function App() {
   };
   loadData();
 }, [selectedYear, selectedRace, selectedSession]);
+
+useEffect(() => {
+  const loadFastResult = async () => {
+    if (displayMode === 'fastResult' && (selectedSession === 'race' || selectedSession === 'sprint') && selectedYear && selectedRace) {
+      // Не запускаем распознавание, только загружаем существующий файл
+      try {
+        const raceKey = encodeURIComponent(selectedRace);
+        const response = await fetch(
+          `http://localhost:8000/api/fast-result/${raceKey}?year=${selectedYear}&session=${selectedSession}`
+        );
+        const data = await response.json();
+        if (data.status === 'success' && data.data && data.data.length > 0) {
+          setFastResultData(data.data);
+        } else {
+          setFastResultData(null);
+        }
+      } catch (err) {
+        console.error('Ошибка загрузки быстрого результата:', err);
+        setFastResultData(null);
+      }
+    }
+  };
+
+  loadFastResult();
+}, [displayMode, selectedSession, selectedYear, selectedRace]);
 
 const handlePlotQualifying = async () => {
   setLoading(true);
@@ -283,6 +320,51 @@ const handlePlotQualifying = async () => {
     }
   };
 
+const handleFastResult = async () => {
+  if (!selectedYear || !selectedRace || !selectedSession) {
+    setError('Не выбраны год, этап и сессия');
+    return;
+  }
+
+  setFastResultLoading(true);
+  setError(null);
+
+  try {
+    const raceKey = encodeURIComponent(selectedRace);
+
+    // Запускаем распознавание
+    const response = await fetch('http://localhost:8000/api/parse-fast-result', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        year: selectedYear,
+        race_folder: selectedRace,
+        session_type: selectedSession
+      })
+    });
+
+    const data = await response.json();
+
+    if (data.status === 'success') {
+      // После распознавания загружаем данные
+      const finalResponse = await fetch(
+        `http://localhost:8000/api/fast-result/${raceKey}?year=${selectedYear}&session=${selectedSession}`
+      );
+      const finalData = await finalResponse.json();
+      if (finalData.status === 'success') {
+        setFastResultData(finalData.data);
+      }
+    } else {
+      setError(data.message || 'Ошибка распознавания');
+    }
+  } catch (err) {
+    console.error('Ошибка:', err);
+    setError('Ошибка при распознавании');
+  } finally {
+    setFastResultLoading(false);
+  }
+};
+
   const UpdateDialog = () => (
   <Dialog open={updateDialogOpen} onClose={() => setUpdateDialogOpen(false)} maxWidth="sm" fullWidth>
     <DialogTitle>
@@ -383,144 +465,230 @@ const handlePlotQualifying = async () => {
     </Stack>
 
     <Paper sx={{ p: 3, mb: 3 }}>
-        {/* Верхняя строка: Сезон | Гран-при | Сессия */}
-        <Stack direction="row" spacing={3} alignItems="flex-start" sx={{ mb: 2, flexWrap: 'wrap', gap: 2 }}>
-  {/* Сезон */}
-  <Box sx={{ minWidth: 140 }}>
-    <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-      Сезон
-    </Typography>
-    <ToggleButtonGroup
-      value={selectedYear}
-      exclusive
-      onChange={(_, value) => value && setSelectedYear(value)}
-      disabled={loadingYears}
-      size="small"
-    >
-      {years.map((year) => (
-        <ToggleButton key={year} value={year} sx={{ fontSize: '0.75rem', px: 1.5 }}>
-          {year}
-        </ToggleButton>
-      ))}
-    </ToggleButtonGroup>
-    {loadingYears && <CircularProgress size={20} sx={{ ml: 1 }} />}
-  </Box>
+      {/* Верхняя строка: Сезон | Гран-при | Сессия */}
+      <Stack direction="row" spacing={3} alignItems="flex-start" sx={{ mb: 2, flexWrap: 'wrap', gap: 2 }}>
+        {/* Сезон */}
+        <Box sx={{ minWidth: 140 }}>
+          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+            Сезон
+          </Typography>
+          <ToggleButtonGroup
+            value={selectedYear}
+            exclusive
+            onChange={(_, value) => value && setSelectedYear(value)}
+            disabled={loadingYears}
+            size="small"
+          >
+            {years.map((year) => (
+              <ToggleButton key={year} value={year} sx={{ fontSize: '0.75rem', px: 1.5 }}>
+                {year}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+          {loadingYears && <CircularProgress size={20} sx={{ ml: 1 }} />}
+        </Box>
 
-  {/* Гран-при */}
-  <Box sx={{ minWidth: 250, flex: 1 }}>
-    <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-      Гран-при
-    </Typography>
-    <FormControl fullWidth size="small">
-      <Select
-        value={selectedRace}
-        onChange={(e) => setSelectedRace(e.target.value)}
-        disabled={loadingRaces || races.length === 0}
-        size="small"
-      >
-        {races.map((race) => (
-          <MenuItem key={race.folder} value={race.folder}>
-            {race.name}
-          </MenuItem>
-        ))}
-      </Select>
-    </FormControl>
-    {loadingRaces && <CircularProgress size={20} sx={{ ml: 1 }} />}
-  </Box>
-</Stack>
+        {/* Гран-при */}
+        <Box sx={{ minWidth: 250, flex: 1 }}>
+          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+            Гран-при
+          </Typography>
+          <FormControl fullWidth size="small">
+            <Select
+              value={selectedRace}
+              onChange={(e) => setSelectedRace(e.target.value)}
+              disabled={loadingRaces || races.length === 0}
+              size="small"
+            >
+              {races.map((race) => (
+                <MenuItem key={race.folder} value={race.folder}>
+                  {race.name}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          {loadingRaces && <CircularProgress size={20} sx={{ ml: 1 }} />}
+        </Box>
+      </Stack>
 
-{/* Сессия - отдельная строка */}
-<Box sx={{ mb: 3 }}>
-  <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-    Сессия
-  </Typography>
-  <ToggleButtonGroup
-    value={selectedSession}
-    exclusive
-    onChange={(_, value) => value && setSelectedSession(value)}
-    disabled={loadingSessions || sessions.length === 0}
-    size="small"
-    sx={{
-      flexWrap: 'wrap',
-      gap: 1,
-    }}
-  >
-    {sessions.map((session) => (
-      <ToggleButton
-        key={session.id}
-        value={session.id}
-        sx={{
-          fontSize: '0.75rem',
-          px: 2,
-          py: 0.5,
-        }}
-      >
-        {session.name === "Гонка" ? "🏁 Гонка" :
-         session.name === "Квалификация" ? "🏎️ Квалификация" :
-         session.name === "Спринт" ? "⚡ Спринт" :
-         session.name === "Спринт-квалификация" ? "🏎️ Спринт-квалификация" :
-         session.name}
-      </ToggleButton>
-    ))}
-  </ToggleButtonGroup>
-  {loadingSessions && <CircularProgress size={20} sx={{ ml: 2 }} />}
-</Box>
+      {/* Сессия - отдельная строка */}
+      <Box sx={{ mb: 3 }}>
+        <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+          Сессия
+        </Typography>
+        <ToggleButtonGroup
+          value={selectedSession}
+          exclusive
+          onChange={(_, value) => value && setSelectedSession(value)}
+          disabled={loadingSessions || sessions.length === 0}
+          size="small"
+          sx={{
+            flexWrap: 'wrap',
+            gap: 1,
+          }}
+        >
+          {sessions.map((session) => (
+            <ToggleButton
+              key={session.id}
+              value={session.id}
+              sx={{
+                fontSize: '0.75rem',
+                px: 2,
+                py: 0.5,
+              }}
+            >
+              {session.name === "Гонка" ? "🏁 Гонка" :
+               session.name === "Квалификация" ? "🏎️ Квалификация" :
+               session.name === "Спринт" ? "⚡ Спринт" :
+               session.name === "Спринт-квалификация" ? "🏎️ Спринт-квалификация" :
+               session.name}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+        {loadingSessions && <CircularProgress size={20} sx={{ ml: 2 }} />}
+      </Box>
 
-        <Divider sx={{ my: 2 }} />
+      <Divider sx={{ my: 2 }} />
 
-        {/* Гонщики (только для гонки) */}
-        {(selectedSession === 'race' || selectedSession === 'sprint') && drivers.length > 0 && (
-  <>
-    <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-      Гонщики
-    </Typography>
-    <DriverSelector
-      drivers={drivers}
-      selectedDrivers={selectedDrivers}
-      onSelect={setSelectedDrivers}
-      year={selectedYear}
-      raceKey={selectedRace}
-    />
-    <Divider sx={{ my: 2 }} />
-  </>
-)}
-        {/* Кнопки управления */}
-        {(selectedSession === 'race' || selectedSession === 'sprint') && (
+      {/* Гонщики (только для гонки/спринта) */}
+      {(selectedSession === 'race' || selectedSession === 'sprint') && drivers.length > 0 && (
+        <>
+          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+            Гонщики
+          </Typography>
+          <DriverSelector
+            drivers={drivers}
+            selectedDrivers={selectedDrivers}
+            onSelect={setSelectedDrivers}
+            year={selectedYear}
+            raceKey={selectedRace}
+          />
+          <Divider sx={{ my: 2 }} />
+        </>
+      )}
+
+      {/* Кнопки управления для гонки/спринта */}
+      {(selectedSession === 'race' || selectedSession === 'sprint') && (
+        <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between" sx={{ mb: 2, flexWrap: 'wrap', gap: 2 }}>
+          <Stack direction="row" spacing={2} alignItems="center">
+            {/* Переключатель: Графики / Результат */}
+            <ToggleButtonGroup
+              value={displayMode}
+              exclusive
+              onChange={(_, val) => val && setDisplayMode(val)}
+              size="small"
+              sx={{
+                bgcolor: '#f5f5f5',
+                borderRadius: 1.5,
+                border: '1px solid #e0e0e0',
+                '& .MuiToggleButton-root': {
+                  fontSize: '0.7rem',
+                  fontWeight: 600,
+                  letterSpacing: '0.3px',
+                  px: 1.5,
+                  py: 0.5,
+                  color: '#888',
+                  border: 'none',
+                  textTransform: 'none',
+                  '&.Mui-selected': {
+                    bgcolor: '#1a1a1a',
+                    color: '#ffffff',
+                  }
+                }
+              }}
+            >
+              <ToggleButton value="chart">Графики</ToggleButton>
+              <ToggleButton value="result">Результат</ToggleButton>
+              <ToggleButton value="fastResult">Быстрый результат</ToggleButton>
+            </ToggleButtonGroup>
+
+
+            {/* Выбор режима графиков (только когда выбран режим графиков) */}
+            {displayMode === 'chart' && (
+              <FormControl sx={{ minWidth: 200 }} size="small">
+                <Select
+                  value={chartMode}
+                  onChange={(e) => setChartMode(e.target.value as 'pace' | 'bestLaps')}
+                >
+                  <MenuItem value="pace">Гоночный темп</MenuItem>
+                  <MenuItem value="bestLaps">Лучшие круги</MenuItem>
+                </Select>
+              </FormControl>
+            )}
+
+            {/* Кнопка распознавания для быстрого результата */}
+      {displayMode === 'fastResult' && (
+        <Button
+          variant="contained"
+          onClick={handleFastResult}
+          disabled={fastResultLoading}
+          size="small"
+          sx={{ px: 3 }}
+        >
+          {fastResultLoading ? <CircularProgress size={20} /> : '🔍 Распознать скриншот'}
+        </Button>
+      )}
+          </Stack>
+
+          <Stack direction="row" spacing={2}>
+            <Button
+              variant="outlined"
+              onClick={handleReload}
+              disabled={loading || !currentInfo}
+              startIcon={<RefreshIcon />}
+            >
+              {loading ? <CircularProgress size={24} /> : 'Обновить данные'}
+            </Button>
+
+            {/* Кнопка "Построить" только в режиме графиков */}
+            {displayMode === 'chart' && (
+              <Button
+                variant="contained"
+                onClick={handlePlot}
+                disabled={loading || drivers.length === 0}
+                sx={{ px: 4 }}
+              >
+                {loading ? <CircularProgress size={24} /> : 'Построить'}
+              </Button>
+
+
+            )}
+          </Stack>
+        </Stack>
+      )}
+
+      {/* Кнопка "Построить" для квалификации и спринт-квалификации */}
+      {(selectedSession === 'qualifying' || selectedSession === 'sprint_qualifying') && (
   <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
-    <FormControl sx={{ minWidth: 200 }} size="small">
-      <Select
-        value={chartMode}
-        onChange={(e) => setChartMode(e.target.value as 'pace' | 'bestLaps')}
-      >
-        <MenuItem value="pace">Гоночный темп</MenuItem>
-        <MenuItem value="bestLaps">Лучшие круги</MenuItem>
-      </Select>
-    </FormControl>
+    <ToggleButtonGroup
+      value={qualifyingMode}
+      exclusive
+      onChange={(_, val) => val && setQualifyingMode(val)}
+      size="small"
+      sx={{
+        bgcolor: '#f5f5f5',
+        borderRadius: 1.5,
+        border: '1px solid #e0e0e0',
+        '& .MuiToggleButton-root': {
+          fontSize: '0.7rem',
+          fontWeight: 600,
+          letterSpacing: '0.3px',
+          px: 1.5,
+          py: 0.5,
+          color: '#888',
+          border: 'none',
+          textTransform: 'none',
+          '&.Mui-selected': {
+            bgcolor: '#1a1a1a',
+            color: '#ffffff'
+          }
+        }
+      }}
+    >
+      <ToggleButton value="table">Таблица</ToggleButton>
+      <ToggleButton value="grid">Стартовая решётка</ToggleButton>
+    </ToggleButtonGroup>
 
-    <Stack direction="row" spacing={2}>
-      <Button
-        variant="outlined"
-        onClick={handleReload}
-        disabled={loading || !currentInfo}
-        startIcon={<RefreshIcon />}
-      >
-        {loading ? <CircularProgress size={24} /> : 'Обновить данные'}
-      </Button>
-      <Button
-        variant="contained"
-        onClick={handlePlot}
-        disabled={loading || drivers.length === 0}
-        sx={{ px: 4 }}
-      >
-        {loading ? <CircularProgress size={24} /> : 'Построить'}
-      </Button>
-    </Stack>
-  </Stack>
-)}
-
-{/* Кнопка "Построить" для квалификации и спринт-квалификации */}
-{(selectedSession === 'qualifying' || selectedSession === 'sprint_qualifying') && (
-  <Stack direction="row" spacing={2} alignItems="center" justifyContent="flex-end" sx={{ mb: 2 }}>
     <Button
       variant="contained"
       onClick={handlePlotQualifying}
@@ -532,43 +700,71 @@ const handlePlotQualifying = async () => {
   </Stack>
 )}
 
-        {(selectedSession === 'race' || selectedSession === 'sprint') && selectedDrivers.length > 0 && (
-  <Box sx={{ mt: 2, pt: 1, borderTop: '1px solid #eee' }}>
-    <Typography variant="body2" color="text.secondary">
-      Выбрано гонщиков: <strong>{selectedDrivers.length}</strong> из {drivers.length}
-    </Typography>
-  </Box>
-)}
+      {(selectedSession === 'race' || selectedSession === 'sprint') && selectedDrivers.length > 0 && (
+        <Box sx={{ mt: 2, pt: 1, borderTop: '1px solid #eee' }}>
+          <Typography variant="body2" color="text.secondary">
+            Выбрано гонщиков: <strong>{selectedDrivers.length}</strong> из {drivers.length}
+          </Typography>
+        </Box>
+      )}
+    </Paper>
+
+    {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
+
+    {/* Отображение графика (режим графиков, гонка/спринт) */}
+    {displayMode === 'chart' && chartData && (selectedSession === 'race' || selectedSession === 'sprint') && (
+      <Paper sx={{ p: 3 }}>
+        <LapTimeChart
+          data={chartData}
+          selectedDrivers={selectedDrivers}
+          chartMode={chartMode}
+          raceTitle={currentInfo?.name || ''}
+          year={selectedYear}
+          sessionType={selectedSession}
+        />
       </Paper>
+    )}
 
-      {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
+{displayMode === 'fastResult' && (selectedSession === 'race' || selectedSession === 'sprint') && (
+  <FastResultTable
+  data={fastResultData}
+  sessionType={selectedSession}
+  title={currentInfo?.name || ''}  // передаём название этапа
+  onRefresh={handleFastResult}
+  loading={fastResultLoading}
+/>
+)}
 
-      {/* Отображение графика (только для гонки и спринта) */}
-{chartData && (selectedSession === 'race' || selectedSession === 'sprint') && (
-  <Paper sx={{ p: 3 }}>
-    <LapTimeChart
-      data={chartData}
-      selectedDrivers={selectedDrivers}
-      chartMode={chartMode}
-      raceTitle={currentInfo?.name || ''}
+    {/* Отображение таблицы результатов (режим результата, гонка/спринт) */}
+    {displayMode === 'result' && (selectedSession === 'race' || selectedSession === 'sprint') && (
+      <RaceResultTable
+        raceTitle={currentInfo?.name}
+        year={selectedYear}
+        sessionType={selectedSession}
+      />
+    )}
+
+    {/* Отображение таблицы квалификации */}
+    {qualifyingTableData && (selectedSession === 'qualifying' || selectedSession === 'sprint_qualifying') && (
+  qualifyingMode === 'table' ? (
+    <QualifyingTable
+      data={qualifyingTableData}
+      title={currentInfo?.name.replace(/ - (Квалификация)$/, '') + ' QUALIFICATION' || 'Qualification'}
       year={selectedYear}
-      sessionType={selectedSession}
     />
-  </Paper>
+  ) : (
+    <StartingGrid
+      data={qualifyingTableData}
+      title={currentInfo?.name.replace(/ - (Квалификация|Спринт-квалификация)$/, '')  || 'Qualification'}
+      year={selectedYear}
+      circuitName={currentInfo?.name}
+    />
+  )
 )}
 
-{/* Отображение таблицы квалификации */}
-{qualifyingTableData && (selectedSession === 'qualifying' || selectedSession === 'sprint_qualifying') && (
-  <QualifyingTable
-    data={qualifyingTableData}
-    title={currentInfo?.name || 'Квалификация'}
-    year={selectedYear}
-  />
-)}
-
-      <UpdateDialog />
-    </Container>
-  );
+    <UpdateDialog />
+  </Container>
+);
 }
 
 export default App;
