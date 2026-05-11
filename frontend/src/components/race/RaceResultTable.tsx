@@ -337,7 +337,7 @@ const RaceResultTable: React.FC<RaceResultTableProps> = ({
           </Box>
         )}
 
-        <Box sx={{ mt: 1.5, pt: 1, borderTop: '1px solid #ececec', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Box sx={{ mt: 1.5, pt: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Typography sx={{ color: '#aaa', fontSize: '0.45rem', fontFamily: TYPOGRAPHY.family.primary }}>
             F1Party Dashboard
           </Typography>

@@ -574,7 +574,7 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
         </Box>
 
         {/* Footer */}
-        <Box sx={{ mt: 2, pt: 1.5, borderTop: '1px solid #ececec', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Box sx={{ mt: 2, pt: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Typography sx={{ color: '#aaa', fontSize: '0.5rem', fontFamily: TYPOGRAPHY.family.primary }}>
             F1Party Dashboard
           </Typography>

@@ -1,6 +1,10 @@
 // src/components/race/BoxPlotChart.tsx
 import React, { useRef, useEffect, useState } from 'react';
 import { Box, Typography } from '@mui/material';
+import { getDriverColor, getTextColor } from '../utils/driverColors';
+
+// Единый шрифт для всего графика
+const CHART_FONT_FAMILY = "'Formula1-Bold_web_0'";
 
 interface BoxPlotChartProps {
   data: any;
@@ -21,6 +25,18 @@ interface BoxPlotData {
   upperWhisker: number;
 }
 
+const getDriverCode = (driverName: string): string => {
+  const nameParts = driverName.split(' ');
+  const lastName = nameParts[nameParts.length - 1];
+  return lastName.slice(0, 3).toUpperCase();
+};
+
+// Функция для определения, нужна ли обводка для светлых цветов
+const needsBorderOutline = (color: string): boolean => {
+  const lightColors = ['#FFFFFF', '#FFF', '#F0F0F0', '#FAFAFA', '#FFFFF0', '#F5F5DC', '#FFFAFA', '#F0FFF0', '#F0FFFF', '#FFF0F5'];
+  return lightColors.includes(color.toUpperCase()) || getTextColor(color) === '#000';
+};
+
 const BoxPlotChart: React.FC<BoxPlotChartProps> = ({ data, selectedDrivers, colorPalette, formatTime }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -35,16 +51,13 @@ const BoxPlotChart: React.FC<BoxPlotChartProps> = ({ data, selectedDrivers, colo
     const q3 = sorted[Math.floor(sorted.length * 0.75)];
     const iqr = q3 - q1;
 
-    // Усы ограничиваются реальными min/max
     const lowerWhisker = min;
     const upperWhisker = Math.min(max, q3 + 0.5 * iqr);
 
-    // Находим значения, которые попадают в усы (исключаем выбросы)
     const valuesInWhiskers = times.filter(t => t >= lowerWhisker && t <= upperWhisker);
     valuesInWhiskers.sort((a, b) => a - b);
 
-    // Медиана только среди значений в усах
-    let median = medianAll; // fallback
+    let median = medianAll;
     if (valuesInWhiskers.length > 0) {
       median = valuesInWhiskers[Math.floor(valuesInWhiskers.length * 0.5)];
     }
@@ -52,12 +65,15 @@ const BoxPlotChart: React.FC<BoxPlotChartProps> = ({ data, selectedDrivers, colo
     return { min, max, q1, median, q3, lowerWhisker, upperWhisker };
   };
 
+  // Подготавливаем данные с цветами гонщиков
   const boxData: BoxPlotData[] = [];
-  selectedDrivers.forEach((driver, idx) => {
+  selectedDrivers.forEach((driver) => {
     const times = data[driver]?.filter((t: number | null) => t !== null) as number[];
     if (times?.length) {
+      const driverCode = getDriverCode(driver);
+      const color = getDriverColor(driverCode, '2026');
       const stats = calculateStats(times);
-      boxData.push({ driver, ...stats, color: colorPalette[idx % colorPalette.length] });
+      boxData.push({ driver, ...stats, color });
     }
   });
   boxData.sort((a, b) => a.median - b.median);
@@ -65,7 +81,7 @@ const BoxPlotChart: React.FC<BoxPlotChartProps> = ({ data, selectedDrivers, colo
   useEffect(() => {
     if (!containerRef.current) return;
     const resizeObserver = new ResizeObserver(entries => {
-      for (let entry of entries) {
+      for (const entry of entries) {
         const { width } = entry.contentRect;
         setDimensions({ width: width - 40, height: 600 });
       }
@@ -83,14 +99,14 @@ const BoxPlotChart: React.FC<BoxPlotChartProps> = ({ data, selectedDrivers, colo
     const { width, height } = dimensions;
     canvas.width = width;
     canvas.height = height;
-    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#cfcfcf';  // ← задай нужный цвет
+ctx.fillRect(0, 0, width, height);
 
-    const margin = { top: 50, right: 80, bottom: 100, left: 90 };
+    const margin = { top: 50, right: 80, bottom: 30, left: 90 };
     const plotWidth = width - margin.left - margin.right;
     const plotHeight = height - margin.top - margin.bottom;
     if (plotWidth <= 0 || plotHeight <= 0) return;
 
-    // Диапазон оси Y по усам
     const allLower = boxData.map(d => d.lowerWhisker);
     const allUpper = boxData.map(d => d.upperWhisker);
     const yMin = Math.min(...allLower);
@@ -114,12 +130,12 @@ const BoxPlotChart: React.FC<BoxPlotChartProps> = ({ data, selectedDrivers, colo
     ctx.save();
     ctx.strokeStyle = '#aaa';
     ctx.fillStyle = '#222';
-    ctx.font = '13px Arial';
+    ctx.font = `13px ${CHART_FONT_FAMILY}`;
 
     // Ось Y и сетка
     ctx.beginPath();
-    ctx.moveTo(margin.left, margin.top);
-    ctx.lineTo(margin.left, margin.top + plotHeight);
+    ctx.moveTo(margin.left + 30, margin.top);
+    ctx.lineTo(margin.left + 30, margin.top + plotHeight);
     ctx.lineTo(margin.left + plotWidth, margin.top + plotHeight);
     ctx.stroke();
 
@@ -128,24 +144,20 @@ const BoxPlotChart: React.FC<BoxPlotChartProps> = ({ data, selectedDrivers, colo
       const value = yStart + (i / yTickCount) * (yEnd - yStart);
       const y = getY(value);
       ctx.fillStyle = '#222';
-      ctx.fillText(formatTime(value), margin.left - 50, y + 4);
+      ctx.fillText(formatTime(value), margin.left - 50, y+ 4);
       ctx.beginPath();
-      ctx.moveTo(margin.left - 6, y);
-      ctx.lineTo(margin.left, y);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(margin.left, y);
+      ctx.moveTo(margin.left + 30, y);
       ctx.lineTo(margin.left + plotWidth, y);
-      ctx.strokeStyle = '#e0e0e0';
       ctx.stroke();
       ctx.strokeStyle = '#aaa';
     }
+
     ctx.fillStyle = '#222';
-    ctx.font = 'bold 14px Arial';
-    ctx.fillText('Время круга (секунды)', margin.left - 70, margin.top - 10);
+    ctx.font = `bold 14px ${CHART_FONT_FAMILY}`;
+    ctx.fillText('LAP TIME', margin.left - 55, margin.top - 30);
 
     // Подписи гонщиков
-    ctx.font = 'bold 13px Arial';
+    ctx.font = `bold 13px ${CHART_FONT_FAMILY}`;
     boxData.forEach((d, i) => {
       const x = xPositions[i];
       ctx.save();
@@ -155,9 +167,9 @@ const BoxPlotChart: React.FC<BoxPlotChartProps> = ({ data, selectedDrivers, colo
       ctx.fillText(d.driver, 0, 0);
       ctx.restore();
     });
-    ctx.font = 'bold 14px Arial';
+
+    ctx.font = `bold 14px ${CHART_FONT_FAMILY}`;
     ctx.fillStyle = '#222';
-    ctx.fillText('Гонщик', margin.left + plotWidth / 2 - 30, margin.top + plotHeight + 60);
 
     // Рисуем боксплоты
     boxData.forEach((d, i) => {
@@ -191,13 +203,13 @@ const BoxPlotChart: React.FC<BoxPlotChartProps> = ({ data, selectedDrivers, colo
       // Ящик
       const boxTop = Math.min(yQ1, yQ3);
       const boxHeight = Math.abs(yQ3 - yQ1);
-      ctx.fillStyle = d.color + '40';
+      ctx.fillStyle = `${d.color}40`;
       ctx.fillRect(centerX - halfWidth, boxTop, barWidth, boxHeight);
       ctx.strokeStyle = d.color;
       ctx.lineWidth = 2;
       ctx.strokeRect(centerX - halfWidth, boxTop, barWidth, boxHeight);
 
-      // Медиана (теперь считается только по значениям в усах)
+      // Медиана
       ctx.beginPath();
       ctx.moveTo(centerX - halfWidth, yMed);
       ctx.lineTo(centerX + halfWidth, yMed);
@@ -208,14 +220,20 @@ const BoxPlotChart: React.FC<BoxPlotChartProps> = ({ data, selectedDrivers, colo
     ctx.restore();
   }, [boxData, dimensions, formatTime]);
 
-  if (!boxData.length) return <Box sx={{ p: 4, textAlign: 'center' }}>Нет данных</Box>;
+  if (!boxData.length) return <Box sx={{ p: 4, textAlign: 'center' }}>No data available</Box>;
 
   return (
     <Box ref={containerRef} sx={{ width: '100%', minHeight: 650, overflowX: 'auto' }}>
       <canvas ref={canvasRef} style={{ width: '100%', height: 'auto', background: '#fff', display: 'block' }} />
-      <Box sx={{ display: 'flex', justifyContent: 'center', gap: 4, mt: 3, pt: 2, borderTop: '1px solid #ddd', flexWrap: 'wrap' }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><Box width={35} height={4} bgcolor="#333" /> Медиана </Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><Box width={35} height={28} bgcolor="#88888840" border="2px solid #888" borderRadius={1} /> Q1–Q3 (50% кругов)</Box>
+      <Box sx={{ display: 'flex', justifyContent: 'center', gap: 6, mt: 0, pt: 2   , flexWrap: 'wrap' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Box width={35} height={4} bgcolor="#333" />
+          <Typography variant="caption" sx={{ fontFamily: CHART_FONT_FAMILY, fontSize: '0.7rem' }}>MEDIAN</Typography>
+        </Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Box width={35} height={28} bgcolor="#88888840" border="2px solid #888" borderRadius={1} />
+          <Typography variant="caption" sx={{ fontFamily: CHART_FONT_FAMILY, fontSize: '0.7rem' }}>Q1–Q3 (50% of laps)</Typography>
+        </Box>
       </Box>
     </Box>
   );

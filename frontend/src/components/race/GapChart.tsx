@@ -336,14 +336,14 @@ const GapChart: React.FC<GapChartProps> = ({
   return (
     <Box>
       <Stack direction="row" spacing={1}>
-        <Paper variant="outlined" sx={{ width: 85, height: chartHeight, overflow: 'hidden', bgcolor: '#fafafa', display: 'flex', flexDirection: 'column' }}>
-          <Box sx={{ textAlign: 'center', py: 1, bgcolor: '#e0e0e0', fontWeight: 'bold', fontSize: '0.7rem', fontFamily: CHART_FONT_FAMILY }}>START</Box>
-          <Box sx={{ flex: 1, overflow: 'auto' }}>
+        <Paper variant="outlined" sx={{ width: 85, height: chartHeight, overflow: 'hidden', bgcolor: '#cfcfcf', display: 'flex', flexDirection: 'column', border: 'none' }}>
+          <Box sx={{ textAlign: 'center', py: 1, bgcolor: '#cfcfcf', fontWeight: 'bold', fontSize: '0.7rem', fontFamily: CHART_FONT_FAMILY }}>START</Box>
+          <Box sx={{ flex: 5, overflow: 'auto'}}>
             {filteredStartingPositions.map((pos) => {
               const color = getDriverColorByCode(pos.driverCode);
               const textColor = getTextColor(color);
               return (
-                <Box key={pos.pos} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1, height: '15px', minHeight: '26px', borderBottom: '1px solid #eee', backgroundColor: color, color: textColor }}>
+                <Box key={pos.pos} sx={{ borderRadius: '5px',display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1, height: '10px', minHeight: '22px', mb: 0.3, borderBottom: '2px solid #aaa', backgroundColor: color, color: textColor }}>
                   <Typography variant="caption" sx={{ fontWeight: 'bold', fontSize: '0.7rem', fontFamily: CHART_FONT_FAMILY }}>{pos.pos}</Typography>
                   <Typography variant="caption" sx={{ fontWeight: 'bold', fontSize: '0.7rem', fontFamily: CHART_FONT_FAMILY }}>{pos.driverCode}</Typography>
                 </Box>
@@ -404,11 +404,11 @@ const GapChart: React.FC<GapChartProps> = ({
 
     // Приоритет: пунктирная обводка (для дубликатов) важнее, чем обводка для светлых цветов
     let borderStyle = 'none';
-    if (isDash) {
-      borderStyle = `2px dashed ${needsOutline ? '#333' : color}`;
-    } else if (needsOutline) {
-      borderStyle = `1px solid #333`;
-    }
+if (isDash) {
+  borderStyle = `2px dashed #333`;  // всегда чёрный для пунктира
+} else if (needsOutline) {
+
+}
 
     return (
       <Box

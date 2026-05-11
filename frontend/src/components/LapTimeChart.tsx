@@ -11,6 +11,8 @@ import LapTimeTable from './race/LapTimeTable';
 import { handleExportPNG } from './utils/exportUtils';
 import GapChart from './race/GapChart';
 import BoxPlotChart from './race/BoxPlotChart';
+import FastResultTable from './race/FastResultTable';
+import html2canvas from 'html2canvas';
 
 // Шрифт как в QualifyingDashboard
 const TYPOGRAPHY = {
@@ -24,10 +26,12 @@ const TYPOGRAPHY = {
 interface LapTimeChartProps {
   data: any;
   selectedDrivers: string[];
-  chartMode: 'pace' | 'bestLaps';
   raceTitle?: string;
   year?: string;
   sessionType?: string;
+  fastResultData?: any[] | null;
+  onFastResultRefresh?: () => void;
+  fastResultLoading?: boolean;
 }
 
 const colorPalette = [
@@ -58,25 +62,20 @@ const removeOutliersFromTimes = (times: number[], removeOutliers: boolean): numb
 const LapTimeChart: React.FC<LapTimeChartProps> = ({
   data,
   selectedDrivers,
-  chartMode,
   raceTitle = '',
   year = '',
-  sessionType = ''
+  sessionType = '',
+  fastResultData = null,
+  onFastResultRefresh,
+  fastResultLoading = false
 }) => {
   const exportRef = useRef<HTMLDivElement>(null);
+  const tableExportRef = useRef<HTMLDivElement>(null);
+  const [viewMode, setViewMode] = useState<'pace' | 'bestLaps' | 'fastResult'>('pace');
   const [paceSubMode, setPaceSubMode] = useState<'line' | 'avg' | 'table' | 'gap' | 'boxplot'>('line');
   const [bestLapsSubMode, setBestLapsSubMode] = useState<'bars' | 'stars' | 'table'>('stars');
   const [removeOutliers, setRemoveOutliers] = useState(false);
   const [colorMode, setColorMode] = useState<'row' | 'column'>('row');
-
-  useEffect(() => {
-    if (chartMode === 'pace') return;
-    setPaceSubMode('line');
-  }, [chartMode]);
-
-  useEffect(() => {
-    if (chartMode === 'bestLaps') setBestLapsSubMode('stars');
-  }, [chartMode]);
 
   if (!data || !data.laps) {
     return (
@@ -240,9 +239,74 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({
   const bestLapsTickTimes = bestLapsUniqueTimes.length <= 8 ? bestLapsUniqueTimes : undefined;
 
   const onExport = async () => {
+  if (viewMode === 'pace' && paceSubMode === 'table') {
+    await onExportTable();
+  } else {
     if (!exportRef.current) return;
-    await handleExportPNG(exportRef, chartMode, paceSubMode, raceTitle);
-  };
+    try {
+      await handleExportPNG(exportRef, viewMode, paceSubMode, raceTitle);
+    } catch (error) {
+      console.error('Ошибка при экспорте:', error);
+    }
+  }
+};
+
+const onExportTable = async () => {
+  if (!tableExportRef.current) return;
+
+  try {
+    // Создаем глубокий клон элемента с таблицей
+    const originalElement = tableExportRef.current;
+    const clone = originalElement.cloneNode(true) as HTMLElement;
+
+    // Создаем временный контейнер
+    const tempDiv = document.createElement('div');
+
+    // Копируем все вычисленные стили с оригинального элемента
+    const originalStyles = window.getComputedStyle(originalElement);
+    tempDiv.style.cssText = originalStyles.cssText;
+    tempDiv.style.position = 'fixed';
+    tempDiv.style.top = '0';
+    tempDiv.style.left = '0';
+    tempDiv.style.zIndex = '10000';
+    tempDiv.style.backgroundColor = '#cfcfcf';
+    tempDiv.style.padding = '20px';
+    tempDiv.style.width = 'auto';
+    tempDiv.style.minWidth = '100vw';
+    tempDiv.style.maxHeight = 'none';
+    tempDiv.style.overflow = 'visible';
+    tempDiv.style.border = 'none';
+
+    tempDiv.appendChild(clone);
+    document.body.appendChild(tempDiv);
+
+    // Ждем рендера
+    await new Promise(resolve => setTimeout(resolve, 200));
+
+    const canvas = await html2canvas(tempDiv, {
+      scale: 2,
+      backgroundColor: '#cfcfcf',
+      logging: false,
+      useCORS: true,
+      windowWidth: tempDiv.scrollWidth,
+      windowHeight: tempDiv.scrollHeight
+    });
+
+    const link = document.createElement('a');
+    const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+    link.download = `f1_lap_times_${timestamp}.png`;
+    link.href = canvas.toDataURL();
+    link.click();
+
+  } catch (error) {
+    console.error('Ошибка при экспорте таблицы:', error);
+    alert('Ошибка при сохранении таблицы');
+  } finally {
+    if (document.body.contains(tempDiv)) {
+      document.body.removeChild(tempDiv);
+    }
+  }
+};
 
   const getHeaderTitle = () => {
     const sessionName = sessionType === 'sprint' ? 'SPRINT' : 'RACE';
@@ -252,13 +316,112 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({
   };
 
   const getSubtitle = () => {
-    switch (paceSubMode) {
-      case 'line': return 'DRIVERS PACE BY LAP';
-      case 'avg': return 'AVERAGE PACE';
-      case 'table': return 'LAP TIMES TABLE';
-      case 'gap': return 'DRIVERS GAPS';
-      case 'boxplot': return 'BOX PLOT ANALYSIS';
-      default: return '';
+    if (viewMode === 'pace') {
+      switch (paceSubMode) {
+        case 'line': return 'DRIVERS PACE BY LAP';
+        case 'avg': return 'AVERAGE PACE';
+        case 'table': return 'LAP TIMES TABLE';
+        case 'gap': return 'DRIVERS GAPS';
+        case 'boxplot': return 'BOX PLOT ANALYSIS';
+        default: return '';
+      }
+    } else if (viewMode === 'bestLaps') {
+      switch (bestLapsSubMode) {
+        case 'bars': return 'BEST LAPS CHART';
+        case 'stars': return 'LAP TIME EVOLUTION';
+        case 'table': return 'FASTEST LAPS TABLE';
+        default: return '';
+      }
+    } else {
+      return 'FAST RESULT';
+    }
+  };
+
+  const renderContent = () => {
+    if (viewMode === 'pace') {
+      if (paceSubMode === 'boxplot') {
+        return (
+          <BoxPlotChart
+            data={data}
+            selectedDrivers={selectedDrivers}
+            colorPalette={colorPalette}
+            formatTime={formatTime}
+          />
+        );
+      } else if (paceSubMode === 'table') {
+  return (
+    <div ref={tableExportRef}>
+      <LapTimeTable
+        data={tableData}
+        selectedDrivers={selectedDrivers}
+        colorPalette={colorPalette}
+        formatTime={formatTime}
+        colorMode={colorMode}
+        removeOutliers={removeOutliers}
+        bestLapsData={bestLapsData}
+        originalData={data}
+      />
+    </div>
+  );
+} else if (paceSubMode === 'line') {
+        return (
+          <PaceChart
+            data={filteredChartData}
+            selectedDrivers={selectedDrivers}
+            colorPalette={colorPalette}
+            formatTime={formatTime}
+            yDomain={yDomain}
+          />
+        );
+      } else if (paceSubMode === 'avg') {
+        return (
+          <AvgPaceChart
+            data={avgPaceData}
+            colorPalette={colorPalette}
+            formatTime={formatTime}
+            domain={avgBarsDomain}
+          />
+        );
+      } else {
+        return (
+          <GapChart
+            raceTitle={raceTitle}
+            year={year}
+            sessionType={sessionType}
+            selectedDrivers={selectedDrivers}
+          />
+        );
+      }
+    } else if (viewMode === 'bestLaps') {
+      return (
+        <BestLapsChart
+          bestLapsData={bestLapsData}
+          chartData={chartData}
+          selectedDrivers={selectedDrivers}
+          colorPalette={colorPalette}
+          formatTime={formatTime}
+          yDomain={yDomain}
+          bestLapsSubMode={bestLapsSubMode}
+          bestLapsTickDrivers={bestLapsTickDrivers}
+          bestLapsTickTimes={bestLapsTickTimes}
+          bestBarsDomain={bestBarsDomain}
+          bestLapsUniqueTimes={bestLapsUniqueTimes}
+          bestLapNumByDriver={bestLapNumByDriver}
+          raceTitle={raceTitle}
+          year={year}
+          sessionType={sessionType}
+        />
+      );
+    } else {
+      return (
+        <FastResultTable
+          data={fastResultData}
+          sessionType={sessionType}
+          title={raceTitle}
+          onRefresh={onFastResultRefresh}
+          loading={fastResultLoading}
+        />
+      );
     }
   };
 
@@ -266,127 +429,98 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({
     <Box>
       <ExportButton id="export-laptime-btn" onClick={onExport} />
 
-      <Box ref={exportRef} sx={{ width: '100%', bgcolor: '#cfcfcf', p: 2, borderRadius: 1, position: 'relative' }}>
+      <Box
+        ref={exportRef}
+        sx={{
+          width: '100%',
+          bgcolor: '#cfcfcf',
+          p: 2,
+          borderRadius: 1,
+          position: 'relative',
+        }}
+      >
         <Watermark opacity={0.12} />
 
-        {chartMode === 'pace' ? (
-          <>
-            <Box sx={{ mb: 2, textAlign: 'center' }}>
-              <Typography
-                variant="h6"
-                gutterBottom
-                sx={{
-                  fontFamily: TYPOGRAPHY.family.accent,
-                  fontWeight: 800,
-                  letterSpacing: '-0.02em',
-                  fontSize: '1.2rem',
-                  color: '#e10600',
-                  mb: 0.5
-                }}
-              >
-                {getHeaderTitle()}
-              </Typography>
-              <Typography
-                variant="subtitle1"
-                sx={{
-                  fontFamily: TYPOGRAPHY.family.primary,
-                  fontWeight: 600,
-                  fontSize: '0.85rem',
-                  color: '#333'
-                }}
-              >
-                {getSubtitle()}
-              </Typography>
-            </Box>
+        <Box sx={{ mb: 2, textAlign: 'center' }}>
+          <Typography
+            variant="h6"
+            gutterBottom
+            sx={{
+              fontFamily: TYPOGRAPHY.family.accent,
+              fontWeight: 800,
+              letterSpacing: '-0.02em',
+              fontSize: '1.2rem',
+              color: '#e10600',
+              mb: 0.5
+            }}
+          >
+            {getHeaderTitle()}
+          </Typography>
+          <Typography
+            variant="subtitle1"
+            sx={{
+              fontFamily: TYPOGRAPHY.family.primary,
+              fontWeight: 600,
+              fontSize: '0.85rem',
+              color: '#333'
+            }}
+          >
+            {getSubtitle()}
+          </Typography>
+        </Box>
 
-            {paceSubMode === 'boxplot' ? (
-              <BoxPlotChart
-                data={data}
-                selectedDrivers={selectedDrivers}
-                colorPalette={colorPalette}
-                formatTime={formatTime}
-              />
-            ) : paceSubMode === 'table' ? (
-              <LapTimeTable
-                data={tableData}
-                selectedDrivers={selectedDrivers}
-                colorPalette={colorPalette}
-                formatTime={formatTime}
-                colorMode={colorMode}
-                removeOutliers={removeOutliers}
-                bestLapsData={bestLapsData}
-                originalData={data}
-              />
-            ) : paceSubMode === 'line' ? (
-              <PaceChart
-                data={filteredChartData}
-                selectedDrivers={selectedDrivers}
-                colorPalette={colorPalette}
-                formatTime={formatTime}
-                yDomain={yDomain}
-              />
-            ) : paceSubMode === 'avg' ? (
-              <AvgPaceChart
-                data={avgPaceData}
-                colorPalette={colorPalette}
-                formatTime={formatTime}
-                domain={avgBarsDomain}
-              />
-            ) : (
-              <GapChart
-                raceTitle={raceTitle}
-                year={year}
-                sessionType={sessionType}
-                selectedDrivers={selectedDrivers}
-              />
-            )}
-          </>
-        ) : (
-          <BestLapsChart
-            bestLapsData={bestLapsData}
-            chartData={chartData}
-            selectedDrivers={selectedDrivers}
-            colorPalette={colorPalette}
-            formatTime={formatTime}
-            yDomain={yDomain}
-            bestLapsSubMode={bestLapsSubMode}
-            setBestLapsSubMode={setBestLapsSubMode}
-            bestLapsTickDrivers={bestLapsTickDrivers}
-            bestLapsTickTimes={bestLapsTickTimes}
-            bestBarsDomain={bestBarsDomain}
-            bestLapsUniqueTimes={bestLapsUniqueTimes}
-            bestLapNumByDriver={bestLapNumByDriver}
-            raceTitle={raceTitle}
-            year={year}
-            sessionType={sessionType}
-          />
-        )}
+        {renderContent()}
       </Box>
 
-      <Box sx={{ mt: 2, position: 'relative', display: 'flex', justifyContent: 'center' }}>
+      <Box sx={{ mt: 2, position: 'relative', display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 2 }}>
         <ViewToggle
-          value={paceSubMode}
-          onChange={setPaceSubMode}
+          value={viewMode}
+          onChange={setViewMode}
           options={[
-            { value: 'line', label: 'PACE' },
-            { value: 'avg', label: 'AVERAGE' },
-            { value: 'table', label: 'TABLE' },
-            { value: 'gap', label: 'GAPS' },
-            { value: 'boxplot', label: 'BOX PLOT' },
+            { value: 'pace', label: 'PACE' },
+            { value: 'bestLaps', label: 'BEST LAPS' },
           ]}
         />
-        <Box sx={{ position: 'absolute', right: 0, display: 'flex', gap: 2 }}>
-          <SwitchControl
-            checked={colorMode === 'column'}
-            onChange={(checked) => setColorMode(checked ? 'column' : 'row')}
-            label="BY DRIVER"
+
+        {viewMode === 'pace' && (
+          <>
+            <ViewToggle
+              value={paceSubMode}
+              onChange={setPaceSubMode}
+              options={[
+                { value: 'line', label: 'PACE' },
+                { value: 'avg', label: 'AVERAGE' },
+                { value: 'table', label: 'TABLE' },
+                { value: 'gap', label: 'GAPS' },
+                { value: 'boxplot', label: 'BOX PLOT' },
+              ]}
+            />
+            <Box sx={{ display: 'flex', gap: 2 }}>
+              <SwitchControl
+                checked={colorMode === 'column'}
+                onChange={(checked) => setColorMode(checked ? 'column' : 'row')}
+                label="BY DRIVER"
+              />
+              <SwitchControl
+                checked={removeOutliers}
+                onChange={setRemoveOutliers}
+                label="CLEAN PACE"
+              />
+            </Box>
+          </>
+        )}
+
+        {viewMode === 'bestLaps' && (
+          <ViewToggle
+            value={bestLapsSubMode}
+            onChange={(val) => setBestLapsSubMode(val as 'bars' | 'stars' | 'table')}
+            options={[
+              { value: 'bars', label: 'DIAGRAM' },
+              { value: 'stars', label: 'CHART' },
+              { value: 'table', label: 'TABLE' },
+            ]}
           />
-          <SwitchControl
-            checked={removeOutliers}
-            onChange={setRemoveOutliers}
-            label="CLEAN PACE"
-          />
-        </Box>
+        )}
       </Box>
     </Box>
   );

@@ -168,11 +168,11 @@ const PaceChart: React.FC<PaceChartProps> = ({
 
           // Приоритет: пунктирная обводка (для дубликатов) важнее, чем обводка для светлых цветов
           let borderStyle = 'none';
-          if (isDash) {
-            borderStyle = `2px dashed ${needsOutline ? '#333' : color}`;
-          } else if (needsOutline) {
-            borderStyle = `1px solid #333`;
-          }
+if (isDash) {
+  borderStyle = `2px dashed #333`;  // всегда чёрный для пунктира
+} else if (needsOutline) {
+
+}
 
           return (
             <Box

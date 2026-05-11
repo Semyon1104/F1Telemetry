@@ -603,18 +603,7 @@ const handleFastResult = async () => {
             </ToggleButtonGroup>
 
 
-            {/* Выбор режима графиков (только когда выбран режим графиков) */}
-            {displayMode === 'chart' && (
-              <FormControl sx={{ minWidth: 200 }} size="small">
-                <Select
-                  value={chartMode}
-                  onChange={(e) => setChartMode(e.target.value as 'pace' | 'bestLaps')}
-                >
-                  <MenuItem value="pace">Гоночный темп</MenuItem>
-                  <MenuItem value="bestLaps">Лучшие круги</MenuItem>
-                </Select>
-              </FormControl>
-            )}
+
 
             {/* Кнопка распознавания для быстрого результата */}
       {displayMode === 'fastResult' && (

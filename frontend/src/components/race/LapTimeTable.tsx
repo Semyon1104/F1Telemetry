@@ -9,6 +9,10 @@ import {
   TableRow,
   Paper,
 } from '@mui/material';
+import { getDriverColor, getTextColor } from '../utils/driverColors';
+
+// Формульный шрифт
+const CHART_FONT_FAMILY = "'Formula1-Bold_web_0'";
 
 interface LapTimeTableProps {
   data: any[];
@@ -19,7 +23,14 @@ interface LapTimeTableProps {
   removeOutliers?: boolean;
   bestLapsData?: { driver: string; lap: number; time: number; timeFormatted: string; color: string }[];
   originalData?: any;
+  year?: string;
 }
+
+const getDriverCode = (driverName: string): string => {
+  const nameParts = driverName.split(' ');
+  const lastName = nameParts[nameParts.length - 1];
+  return lastName.slice(0, 3).toUpperCase();
+};
 
 const LapTimeTable: React.FC<LapTimeTableProps> = ({
   data,
@@ -29,7 +40,8 @@ const LapTimeTable: React.FC<LapTimeTableProps> = ({
   colorMode = 'row',
   removeOutliers = false,
   bestLapsData = [],
-  originalData = null
+  originalData = null,
+  year = '2026'
 }) => {
   // Функция для удаления выбросов (IQR метод) - только для цветов
   const removeOutliersFromTimes = (times: number[]): number[] => {
@@ -122,30 +134,65 @@ const LapTimeTable: React.FC<LapTimeTableProps> = ({
     return distanceFromAvg === Math.min(...rowTimes.map(t => Math.abs(t.seconds - avgSeconds)));
   };
 
+  // Получаем цвет гонщика из getDriverColor
+  const getDriverHeaderColor = (driver: string): string => {
+    const driverCode = getDriverCode(driver);
+    return getDriverColor(driverCode, year);
+  };
+
+  // Получаем цвет текста для заголовка
+  const getDriverHeaderTextColor = (driver: string): string => {
+    const driverCode = getDriverCode(driver);
+    const bgColor = getDriverColor(driverCode, year);
+    return getTextColor(bgColor);
+  };
+
   return (
-    <Box sx={{ width: '100%', overflow: 'auto', mx: -2, px: 2 }}>
+  <Box sx={{
+    width: '100%',
+    overflow: 'auto',
+    mx: -2,
+    px: 2,
+  }}>
       <TableContainer
-        component={Paper}
-        sx={{
-          width: '100%',
-          minWidth: '100%',
-          maxHeight: 1300,
-          overflow: 'auto',
-          '& .MuiTableCell-root': {
-            fontSize: '0.65rem',
-            padding: '2px 4px',
-            lineHeight: 1.2,
-          }
-        }}
-      >
+  component={Paper}
+  sx={{
+    width: '100%',
+    minWidth: '100%',
+    maxHeight: 1500,
+    overflow: 'auto',
+    '& .MuiTableCell-root': {
+      border: 'none',
+      padding: '5px 2px',
+      lineHeight: 1.0,
+      fontFamily: CHART_FONT_FAMILY,
+    }
+  }}
+>
         <Table stickyHeader size="small" sx={{ width: '100%', tableLayout: 'auto' }}>
           <TableHead>
             <TableRow>
-              <TableCell sx={{ fontWeight: 'bold', position: 'sticky', top: 0, bgcolor: '#e0e0e0', zIndex: 2, fontSize: '0.65rem', padding: '4px 6px' }}>
-                Круг
+              <TableCell
+                sx={{
+                  fontWeight: 'bold',
+                  position: 'sticky',
+                  top: 0,
+                  bgcolor: '#e0e0e0',
+                  zIndex: 2,
+                  fontSize: '0.8rem',
+                  padding: '4px 6px',
+                  fontFamily: CHART_FONT_FAMILY,
+                  width: '40px',
+                  minWidth: '40px',
+                  maxWidth: '40px',
+                  textAlign: 'center'
+                }}
+              >
+                Lap
               </TableCell>
-              {selectedDrivers.map((driver, idx) => {
-                const color = colorPalette[idx % colorPalette.length];
+              {selectedDrivers.map((driver) => {
+                const bgColor = getDriverHeaderColor(driver);
+                const textColor = getDriverHeaderTextColor(driver);
                 return (
                   <TableCell
                     key={driver}
@@ -153,13 +200,13 @@ const LapTimeTable: React.FC<LapTimeTableProps> = ({
                       fontWeight: 'bold',
                       position: 'sticky',
                       top: 0,
-                      bgcolor: '#e0e0e0',
-                      color: '#000',
-                      borderBottom: `2px solid ${color}`,
-                      fontSize: '0.65rem',
-                      padding: '4px 6px',
+                      bgcolor: bgColor,
+                      color: textColor,
+                      fontSize: '0.7rem',
+                      padding: '2px 2px',
                       zIndex: 2,
                       textAlign: 'center',
+                      fontFamily: CHART_FONT_FAMILY,
                     }}
                   >
                     {driver}
@@ -186,23 +233,34 @@ const LapTimeTable: React.FC<LapTimeTableProps> = ({
 
               return (
                 <TableRow key={row.lap} hover sx={{ '&:hover': { bgcolor: '#fafafa' } }}>
-                  <TableCell sx={{ fontWeight: 500, fontSize: '0.65rem', padding: '2px 4px', bgcolor: '#fafafa', textAlign: 'center' }}>
+                  <TableCell
+                    sx={{
+                      fontWeight: 500,
+                      fontSize: '0.6rem',
+                      padding: '4px 6px',
+                      bgcolor: '#fafafa',
+                      textAlign: 'center',
+                      fontFamily: CHART_FONT_FAMILY,
+                      width: '60px',
+                      minWidth: '60px',
+                      maxWidth: '60px',
+                    }}
+                  >
                     {row.lap}
                   </TableCell>
-                  {selectedDrivers.map((driver, idx) => {
+                  {selectedDrivers.map((driver) => {
                     const timeValue = row[driver];
-                    const color = colorPalette[idx % colorPalette.length];
 
                     if (!timeValue) {
                       return (
                         <TableCell
                           key={driver}
                           sx={{
-                            fontSize: '0.65rem',
-                            padding: '2px 4px',
-                            fontFamily: 'monospace',
+                            fontSize: '0.6rem',
+                            padding: '4px 6px',
+                            fontFamily: CHART_FONT_FAMILY,
                             textAlign: 'center',
-                            color: '#999',
+                            bgcolor: '#cfcfcf',
                           }}
                         >
                           —
@@ -219,14 +277,14 @@ const LapTimeTable: React.FC<LapTimeTableProps> = ({
                       <TableCell
                         key={driver}
                         sx={{
-                          fontSize: '0.65rem',
-                          padding: '2px 4px',
-                          fontFamily: 'monospace',
+                          fontSize: '0.6rem',
+                          padding: '4px 6px',
+                          fontFamily: CHART_FONT_FAMILY,
                           backgroundColor: getCellColor(driver, timeValue, row.lap, rowTimes),
                           color: isDriverBest ? '#8B00FF' : '#333',
-                          fontWeight: isDriverBest ? 'bold' : 400,
                           textAlign: 'center',
-                          borderLeft: isClosest ? `2px solid #ffc107` : 'none',
+                          minWidth: '65px',
+                          whiteSpace: 'nowrap',
                         }}
                       >
                         {timeValue}
@@ -239,6 +297,7 @@ const LapTimeTable: React.FC<LapTimeTableProps> = ({
           </TableBody>
         </Table>
       </TableContainer>
+      <Box sx={{ height: 20 }} />
     </Box>
   );
 };

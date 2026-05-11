@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ComposedChart,
-  Line,
   Bar,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -13,51 +13,12 @@ import {
 import {
   Box,
   Typography,
-  Button,
-  Stack,
-  ToggleButton,
-  ToggleButtonGroup,
-  Paper
 } from '@mui/material';
-import DownloadIcon from '@mui/icons-material/Download';
-import Watermark from '../common/Watermark';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
 import { getDriverEmblem } from '../../utils/driverAssets';
-import { handleExportPNG } from '../utils/exportUtils';
 
-// ============================================================
-// 🎨 ЦЕНТРАЛИЗОВАННЫЕ СТИЛИ ШРИФТОВ (как в QualifyingDashboard)
-// ============================================================
-const TYPOGRAPHY = {
-  family: {
-    primary: "'Formula1-Regular_web_0'",
-    mono: "'Formula1-Bold_web_0', 'JetBrains Mono', monospace",
-    accent: "'Formula1-Regular_web_0', 'Titillium Web', sans-serif"
-  },
-  size: {
-    header: '0.8rem',
-    driver: '0.9rem',
-    number: '1rem',
-    time: '0.75rem',
-    gap: '0.7rem',
-    chip: '0.6rem'
-  },
-  weight: {
-    header: 700,
-    driver: 700,
-    number: 800,
-    time: 600,
-    gap: 600,
-    chip: 600
-  },
-  letterSpacing: {
-    header: '0.5px',
-    driver: '-0.01em',
-    number: '0rem',
-    time: 'normal',
-    gap: 'normal'
-  }
-};
+// Единый шрифт для всего графика
+const CHART_FONT_FAMILY = "'Formula1-Bold_web_0'";
 
 interface BestLapData {
   driver: string;
@@ -86,7 +47,6 @@ interface BestLapsChartProps {
   formatTime: (seconds: number) => string;
   yDomain: [number, number];
   bestLapsSubMode: 'bars' | 'stars' | 'table';
-  setBestLapsSubMode: (mode: 'bars' | 'stars' | 'table') => void;
   bestLapsTickDrivers?: string[];
   bestLapsTickTimes?: number[];
   bestBarsDomain?: any;
@@ -111,7 +71,6 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
   formatTime,
   yDomain,
   bestLapsSubMode,
-  setBestLapsSubMode,
   bestLapsTickDrivers = [],
   bestLapsTickTimes = [],
   bestBarsDomain = ['auto', 'auto'],
@@ -123,7 +82,6 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
 }) => {
   const [fastestLapsData, setFastestLapsData] = useState<FastestLapData[]>([]);
   const [loading, setLoading] = useState(false);
-  const tableRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (bestLapsSubMode === 'table' && raceTitle) {
@@ -148,48 +106,46 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
     }
   }, [bestLapsSubMode, raceTitle, year, sessionType]);
 
-  const onExport = () => handleExportPNG(tableRef, 'fastest-laps', undefined, 'Лучшие круги');
+  // Динамическая толщина полос в зависимости от количества гонщиков
+  const getBarSize = () => {
+    const count = bestLapsData.length;
+    if (count <= 3) return 80;
+    if (count <= 5) return 60;
+    if (count <= 8) return 45;
+    if (count <= 12) return 35;
+    return 25;
+  };
 
-  if (bestLapsSubMode === 'table') {
-    return (
-      <Box>
+  // Динамическая ширина YAxis в зависимости от количества гонщиков
+  const getYAxisWidth = () => {
+    const count = bestLapsData.length;
+    if (count <= 3) return 100;
+    if (count <= 5) return 90;
+    if (count <= 8) return 85;
+    return 80;
+  };
 
-        <Paper
-          ref={tableRef}
-          elevation={0}
-          sx={{
-            bgcolor: '#ffffff',
-            borderRadius: 2,
-            p: 3,
-            position: 'relative',
-            fontFamily: TYPOGRAPHY.family.primary,
-            border: '1px solid #e8e8e8',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
-          }}
-        >
-          <Watermark opacity={0.04} color="#000" />
-
-          <Typography variant="h6" gutterBottom sx={{ mb: 3, textAlign: 'center', color: '#1a1a1a', fontSize: '1.2rem', fontWeight: 800, letterSpacing: '-0.02em', textTransform: 'uppercase', fontFamily: TYPOGRAPHY.family.accent }}>
-            Лучшие круги
-          </Typography>
-
+  const renderContent = () => {
+    if (bestLapsSubMode === 'table') {
+      return (
+        <>
           {loading ? (
             <Typography sx={{ textAlign: 'center', py: 4 }}>Загрузка...</Typography>
           ) : fastestLapsData.length === 0 ? (
             <Typography sx={{ textAlign: 'center', py: 4 }}>Нет данных о лучших кругах</Typography>
           ) : (
             <Box sx={{ bgcolor: '#ffffff', borderRadius: 2, overflow: 'hidden', border: '1px solid #ececec' }}>
-              {/* Заголовки - как в QualifyingDashboard */}
+              {/* Заголовки */}
               <Box sx={{ display: 'grid', gridTemplateColumns: '60px 50px 250px 1fr 100px 80px 100px 100px 100px', bgcolor: '#fafafa', borderBottom: '1px solid #ececec', px: 2, py: 0.8 }}>
-                <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black' }}>POS</Typography>
-                <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black' }}>No</Typography>
-                <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black' }}>DRIVER</Typography>
-                <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black8' }}> </Typography>
-                <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black', textAlign: 'center' }}>TIME</Typography>
-                <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black', textAlign: 'right' }}>LAP</Typography>
-                <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black', textAlign: 'right' }}>GAP</Typography>
-                <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black', textAlign: 'right' }}>INT</Typography>
-                <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, letterSpacing: TYPOGRAPHY.letterSpacing.header, color: 'black', textAlign: 'center' }}>KM/H</Typography>
+                <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, fontFamily: CHART_FONT_FAMILY, letterSpacing: '0.5px', color: 'black' }}>POS</Typography>
+                <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, fontFamily: CHART_FONT_FAMILY, letterSpacing: '0.5px', color: 'black' }}>No</Typography>
+                <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, fontFamily: CHART_FONT_FAMILY, letterSpacing: '0.5px', color: 'black' }}>DRIVER</Typography>
+                <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, fontFamily: CHART_FONT_FAMILY, letterSpacing: '0.5px', color: 'black' }}> </Typography>
+                <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, fontFamily: CHART_FONT_FAMILY, letterSpacing: '0.5px', color: 'black', textAlign: 'center' }}>TIME</Typography>
+                <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, fontFamily: CHART_FONT_FAMILY, letterSpacing: '0.5px', color: 'black', textAlign: 'right' }}>LAP</Typography>
+                <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, fontFamily: CHART_FONT_FAMILY, letterSpacing: '0.5px', color: 'black', textAlign: 'right' }}>GAP</Typography>
+                <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, fontFamily: CHART_FONT_FAMILY, letterSpacing: '0.5px', color: 'black', textAlign: 'right' }}>INT</Typography>
+                <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, fontFamily: CHART_FONT_FAMILY, letterSpacing: '0.5px', color: 'black', textAlign: 'center' }}>KM/H</Typography>
               </Box>
 
               {/* Строки данных */}
@@ -197,7 +153,6 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
                 const driverCode = getDriverCode(row.Driver);
                 const bgColor = getDriverColor(driverCode, year);
                 const textColor = getTextColor(bgColor);
-                const pos = parseInt(row.Pos);
 
                 return (
                   <Box key={idx} sx={{
@@ -211,10 +166,10 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
                   }}>
                     {/* Позиция */}
                     <Typography sx={{
-                      fontSize: TYPOGRAPHY.size.number,
-                      fontWeight: TYPOGRAPHY.weight.number,
-                      fontFamily: TYPOGRAPHY.family.mono,
-                      letterSpacing: TYPOGRAPHY.letterSpacing.number,
+                      fontSize: '1rem',
+                      fontWeight: 800,
+                      fontFamily: CHART_FONT_FAMILY,
+                      letterSpacing: '0rem',
                       color: '#fff',
                       bgcolor: '#c62828',
                       mx: -2,
@@ -229,8 +184,8 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
                     {/* Номер */}
                     <Typography sx={{
                       fontSize: '1.2rem',
-                      fontWeight: TYPOGRAPHY.weight.number,
-                      fontFamily: TYPOGRAPHY.family.mono,
+                      fontWeight: 800,
+                      fontFamily: CHART_FONT_FAMILY,
                       color: textColor,
                       lineHeight: 1,
                       py: 0,
@@ -241,9 +196,9 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
                     {/* Гонщик */}
                     <Typography sx={{
                       fontSize: '1.1rem',
-                      fontWeight: TYPOGRAPHY.weight.driver,
-                      fontFamily: TYPOGRAPHY.family.primary,
-                      letterSpacing: TYPOGRAPHY.letterSpacing.driver,
+                      fontWeight: 700,
+                      fontFamily: CHART_FONT_FAMILY,
+                      letterSpacing: '-0.01em',
                       color: textColor,
                       lineHeight: 1,
                       py: 0,
@@ -252,7 +207,7 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
                       {row.Driver}
                     </Typography>
 
-                    {/* Эмблема - отдельная колонка */}
+                    {/* Эмблема */}
                     <Box
                       component="img"
                       src={getDriverEmblem(driverCode)}
@@ -262,16 +217,19 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
                         objectFit: 'contain',
                         display: 'block',
                         my: 'auto',
-                        margin: '0 auto',             // ← центрирование по горизонтали
-    alignSelf: 'center',
+                        margin: '0 auto',
+                        alignSelf: 'center',
+                      }}
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).style.display = 'none';
                       }}
                     />
 
                     {/* Время */}
                     <Typography sx={{
                       fontSize: '1rem',
-                      fontWeight: TYPOGRAPHY.weight.time,
-                      fontFamily: TYPOGRAPHY.family.mono,
+                      fontWeight: 600,
+                      fontFamily: CHART_FONT_FAMILY,
                       color: textColor,
                       textAlign: 'right',
                     }}>
@@ -281,8 +239,8 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
                     {/* Круг */}
                     <Typography sx={{
                       fontSize: '1rem',
-                      fontWeight: TYPOGRAPHY.weight.time,
-                      fontFamily: TYPOGRAPHY.family.mono,
+                      fontWeight: 600,
+                      fontFamily: CHART_FONT_FAMILY,
                       color: textColor,
                       textAlign: 'right',
                     }}>
@@ -292,8 +250,8 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
                     {/* До лидера */}
                     <Typography sx={{
                       fontSize: '0.9rem',
-                      fontWeight: TYPOGRAPHY.weight.gap,
-                      fontFamily: TYPOGRAPHY.family.mono,
+                      fontWeight: 600,
+                      fontFamily: CHART_FONT_FAMILY,
                       color: textColor,
                       textAlign: 'right',
                     }}>
@@ -303,8 +261,8 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
                     {/* Интервал */}
                     <Typography sx={{
                       fontSize: '0.9rem',
-                      fontWeight: TYPOGRAPHY.weight.gap,
-                      fontFamily: TYPOGRAPHY.family.mono,
+                      fontWeight: 600,
+                      fontFamily: CHART_FONT_FAMILY,
                       color: textColor,
                       textAlign: 'right',
                     }}>
@@ -314,8 +272,8 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
                     {/* Скорость */}
                     <Typography sx={{
                       fontSize: '0.9rem',
-                      fontWeight: TYPOGRAPHY.weight.gap,
-                      fontFamily: TYPOGRAPHY.family.mono,
+                      fontWeight: 600,
+                      fontFamily: CHART_FONT_FAMILY,
                       color: textColor,
                       textAlign: 'right',
                     }}>
@@ -327,268 +285,348 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
             </Box>
           )}
 
-          {/* Футер как в QualifyingDashboard */}
-          <Box sx={{ mt: 2, pt: 1.5, borderTop: '1px solid #ececec', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Typography sx={{ color: '#aaa', fontSize: '0.5rem', fontFamily: TYPOGRAPHY.family.primary }}>
+          {/* Футер */}
+          <Box sx={{ mt: 2, pt: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Typography sx={{ color: '#aaa', fontSize: '0.5rem', fontFamily: CHART_FONT_FAMILY }}>
               F1Party Dashboard
             </Typography>
-            <Typography sx={{ color: '#aaa', fontSize: '0.5rem', fontFamily: TYPOGRAPHY.family.primary }}>
-              Generated by F1 Telemetry
-            </Typography>
-          </Box>
-        </Paper>
-
-        {/* Переключатели режимов */}
-        <Box sx={{ mt: 2, display: 'flex', justifyContent: 'center' }}>
-          <Stack direction="row" spacing={1.5} alignItems="center">
-            <ToggleButtonGroup
-              value={bestLapsSubMode}
-              exclusive
-              onChange={(_, val) => val && setBestLapsSubMode(val)}
-              size="small"
-              sx={{
-                bgcolor: '#f5f5f5',
-                borderRadius: 1.5,
-                border: '1px solid #e0e0e0',
-                '& .MuiToggleButton-root': {
-                  fontSize: '0.6rem',
-                  fontWeight: 600,
-                  letterSpacing: '0.3px',
-                  px: 1.2,
-                  py: 0.3,
-                  color: '#888',
-                  border: 'none',
-                  textTransform: 'none',
-                  fontFamily: TYPOGRAPHY.family.primary,
-                  '&.Mui-selected': {
-                    bgcolor: '#1a1a1a',
-                    color: '#ffffff',
-                    '&:hover': { bgcolor: '#333' }
-                  },
-                  '&:hover': { bgcolor: '#e8e8e8' }
-                }
-              }}
-            >
-              <ToggleButton value="bars">ДИАГРАММА</ToggleButton>
-              <ToggleButton value="stars">ГРАФИК</ToggleButton>
-              <ToggleButton value="table">ТАБЛИЦА</ToggleButton>
-            </ToggleButtonGroup>
-          </Stack>
-        </Box>
-      </Box>
-    );
-  }
-
-  // Остальной код для диаграммы и графика (без изменений)
-  return (
-    <Box>
-      <Typography variant="h6" gutterBottom sx={{ mb: 2, textAlign: 'center' }}>
-        Лучшие круги
-      </Typography>
-
-      {bestLapsData.length > 0 ? (
-        <>
-          {bestLapsSubMode === 'bars' ? (
-            <ResponsiveContainer width="100%" height={500}>
-              <ComposedChart
-                data={bestLapsData}
-                layout="vertical"
-                margin={{ top: 20, right: 80, left: 80, bottom: 70 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis
-                  type="number"
-                  tickFormatter={formatTime}
-                  label={{ value: 'Время круга', position: 'bottom', offset: 25, fontSize: 12 }}
-                  interval="preserveStartEnd"
-                  minTickGap={30}
-                  ticks={bestLapsTickTimes}
-                  tickCount={bestLapsTickTimes ? undefined : Math.min(6, bestLapsUniqueTimes.length)}
-                  domain={bestBarsDomain}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="driver"
-                  tick={{ fontSize: 12, fontWeight: 'bold' }}
-                  width={70}
-                  interval={0}
-                  minTickGap={0}
-                  ticks={bestLapsTickDrivers}
-                />
-                <Tooltip
-                  content={({ active, payload }) => {
-                    if (active && payload && payload.length) {
-                      const data = payload[0].payload;
-                      return (
-                        <Box sx={{ bgcolor: 'white', p: 1.5, border: '1px solid #ccc', borderRadius: 1, boxShadow: 1 }}>
-                          <Typography variant="body2" fontWeight="bold">{data.driver}</Typography>
-                          <Typography variant="body2">Круг: {data.lap}</Typography>
-                          <Typography variant="body2" sx={{ color: data.color, fontWeight: 'bold' }}>
-                            Время: {data.timeFormatted}
-                          </Typography>
-                        </Box>
-                      );
-                    }
-                    return null;
-                  }}
-                />
-                <Bar dataKey="time" name="Лучший круг" barSize={40}>
-                  {bestLapsData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Bar>
-              </ComposedChart>
-            </ResponsiveContainer>
-          ) : (
-            <ResponsiveContainer width="100%" height={600}>
-              <ComposedChart data={chartData} margin={{ top: 20, right: 40, left: 30, bottom: 40 }}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis
-                  dataKey="lap"
-                  label={{ value: 'Номер круга', position: 'insideBottom', offset: -15, fontSize: 12 }}
-                  tick={{ fontSize: 11 }}
-                  interval={Math.floor(chartData.length / 15)}
-                />
-                <YAxis
-                  tickFormatter={formatTime}
-                  domain={yDomain}
-                  label={{ value: 'Время круга', angle: -90, position: 'insideLeft', offset: -15, fontSize: 12 }}
-                  tick={{ fontSize: 11 }}
-                />
-                <Tooltip
-                  content={({ active, payload, label }) => {
-                    if (active && payload && payload.length) {
-                      return (
-                        <Box sx={{ bgcolor: 'white', p: 1.5, border: '1px solid #ccc', borderRadius: 1, boxShadow: 1 }}>
-                          <Typography variant="body2" fontWeight="bold" mb={0.5}>Круг {label}</Typography>
-                          {payload.map((entry: any, index: number) => (
-                            <Typography key={index} variant="body2" sx={{ color: entry.color }}>
-                              {entry.name}: {formatTime(entry.value)}
-                            </Typography>
-                          ))}
-                        </Box>
-                      );
-                    }
-                    return null;
-                  }}
-                />
-                {selectedDrivers.map((driver, index) => {
-                  const color = colorPalette[index % colorPalette.length];
-                  const bestLapNum = bestLapNumByDriver.get(driver);
-                  return (
-                    <Line
-                      key={driver}
-                      type="monotone"
-                      dataKey={driver}
-                      stroke={color}
-                      strokeWidth={2.5}
-                      connectNulls={false}
-                      dot={(dotProps: any) => {
-                        const lap = dotProps?.payload?.lap;
-                        if (bestLapNum === undefined || lap !== bestLapNum) return null;
-                        const { cx, cy } = dotProps;
-                        if (typeof cx !== 'number' || typeof cy !== 'number') return null;
-                        return (
-                          <g transform={`translate(${cx},${cy}) scale(1.25)`}>
-                            <polygon
-                              points="0,-8 2.35,-2.4 8,-2.35 3.2,1.4 4.8,7.8 0,4.8 -4.8,7.8 -3.2,1.4 -8,-2.35 -2.35,-2.4"
-                              fill={color}
-                              stroke="white"
-                              strokeWidth={1.5}
-                            />
-                          </g>
-                        );
-                      }}
-                    />
-                  );
-                })}
-              </ComposedChart>
-            </ResponsiveContainer>
-          )}
-
-          <Box
-            sx={{
-              width: '100%',
-              display: 'flex',
-              flexWrap: 'wrap',
-              justifyContent: 'center',
-              alignItems: 'center',
-              gap: 1.5,
-              mt: 3,
-              pt: 1,
-              borderTop: '1px solid',
-              borderColor: 'divider',
-            }}
-          >
-            {bestLapsData.map((lap) => (
-              <Box
-                key={lap.driver}
-                sx={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 1,
-                  px: 1.5,
-                  py: 0.5,
-                  borderRadius: 1,
-                  bgcolor: `${lap.color}10`,
-                  border: `1px solid ${lap.color}30`,
-                }}
-              >
-                <Box sx={{ width: 12, height: 12, backgroundColor: lap.color, borderRadius: '2px' }} />
-                <Typography variant="caption" sx={{ fontWeight: 'medium', fontSize: '0.75rem' }}>
-                  {lap.driver}
-                </Typography>
-                <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
-                  ({lap.timeFormatted})
-                </Typography>
-              </Box>
-            ))}
-          </Box>
-
-          <Box sx={{ mt: 2, display: 'flex', justifyContent: 'center' }}>
-            <Stack direction="row" spacing={1.5} alignItems="center">
-              <ToggleButtonGroup
-                value={bestLapsSubMode}
-                exclusive
-                onChange={(_, val) => val && setBestLapsSubMode(val)}
-                size="small"
-                sx={{
-                  bgcolor: '#f5f5f5',
-                  borderRadius: 1.5,
-                  border: '1px solid #e0e0e0',
-                  '& .MuiToggleButton-root': {
-                    fontSize: '0.6rem',
-                    fontWeight: 600,
-                    letterSpacing: '0.3px',
-                    px: 1.2,
-                    py: 0.3,
-                    color: '#888',
-                    border: 'none',
-                    textTransform: 'none',
-                    fontFamily: TYPOGRAPHY.family.primary,
-                    '&.Mui-selected': {
-                      bgcolor: '#1a1a1a',
-                      color: '#ffffff',
-                      '&:hover': { bgcolor: '#333' }
-                    },
-                    '&:hover': { bgcolor: '#e8e8e8' }
-                  }
-                }}
-              >
-                <ToggleButton value="bars">ДИАГРАММА</ToggleButton>
-                <ToggleButton value="stars">ГРАФИК</ToggleButton>
-                <ToggleButton value="table">ТАБЛИЦА</ToggleButton>
-              </ToggleButtonGroup>
-            </Stack>
           </Box>
         </>
-      ) : (
-        <Box sx={{ textAlign: 'center', py: 8 }}>
-          <Typography color="text.secondary">
-            Нет данных о лучших кругах для выбранных гонщиков
+      );
+    }
+
+    if (bestLapsSubMode === 'bars') {
+      const preparedData = bestLapsData.map((item) => ({
+        ...item,
+        color: getDriverColor(getDriverCode(item.driver), year || '2026')
+      }));
+      preparedData.sort((a, b) => a.time - b.time);
+
+      return (
+        <>
+          <ResponsiveContainer width="100%" height={500}>
+            <ComposedChart
+              data={preparedData}
+              layout="vertical"
+              margin={{ top: 20, right: 80, left: 80, bottom: 40 }}
+            >
+              <CartesianGrid/>
+              <XAxis
+                type="number"
+                tickFormatter={formatTime}
+                tick={{
+                  fontSize: 11,
+                  fontFamily: CHART_FONT_FAMILY,
+                  fontWeight: 500,
+                  fill: '#666'
+                }}
+                tickCount={6}
+                minTickGap={30}
+                domain={bestBarsDomain}
+                label={{
+                  value: 'Lap time',
+                  position: 'bottom',
+                  offset: 20,
+                  fontSize: 11,
+                  fontFamily: CHART_FONT_FAMILY,
+                  fill: '#888'
+                }}
+              />
+              <YAxis
+                type="category"
+                dataKey="driver"
+                tick={{
+                  fontSize: 12,
+                  fontWeight: 'bold',
+                  fontFamily: CHART_FONT_FAMILY,
+                  fill: '#333'
+                }}
+                width={getYAxisWidth()}
+                interval={0}
+                minTickGap={0}
+              />
+              <Tooltip
+  content={({ active, payload }) => {
+    if (active && payload && payload.length) {
+      const data = payload[0].payload;
+      return (
+        <Box sx={{ bgcolor: 'white', p: 1.5, border: '1px solid #ddd', borderRadius: 1, boxShadow: 2 }}>
+          <Typography variant="body2" fontWeight="bold" sx={{ color: data.color, fontFamily: CHART_FONT_FAMILY }}>
+            {data.driver}
+          </Typography>
+          <Typography variant="body2" sx={{ fontFamily: CHART_FONT_FAMILY }}>
+            Lap: {data.lap}
+          </Typography>
+          <Typography variant="body2" sx={{ fontWeight: 'bold', color: data.color, fontFamily: CHART_FONT_FAMILY }}>
+            Time: {data.timeFormatted}
           </Typography>
         </Box>
-      )}
+      );
+    }
+    return null;
+  }}
+/>
+<Bar dataKey="time" name="Лучший круг" barSize={getBarSize()}>
+  {preparedData.map((entry, index) => (
+    <Cell key={`cell-${index}`} fill={entry.color} />
+  ))}
+</Bar>
+            </ComposedChart>
+          </ResponsiveContainer>
+
+          <Box
+  sx={{
+    width: '100%',
+    display: 'flex',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 1.0,
+    mt: 0,
+  }}
+>
+  {preparedData.map((item) => {
+    const textColor = getTextColor(item.color);
+    return (
+      <Box
+        key={item.driver}
+        sx={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 1,
+          px: 2,
+          py: 0.3,
+          borderRadius: 1,
+          bgcolor: item.color,
+          boxShadow: '0 1px 2px rgba(0,0,0,0.3)',
+        }}
+      >
+        <Typography variant="caption" sx={{ fontFamily: CHART_FONT_FAMILY, fontSize: '0.8rem', color: textColor, fontWeight: 600 }}>
+          {item.driver}
+        </Typography>
+        <Typography variant="caption" sx={{ fontFamily: CHART_FONT_FAMILY, fontSize: '0.75rem', color: textColor }}>
+          ({item.timeFormatted})
+        </Typography>
+      </Box>
+    );
+  })}
+</Box>
+        </>
+      );
+    }
+
+    // stars mode - график с эволюцией времени по кругам
+    return (
+  <>
+    {bestLapsData.length > 0 ? (
+      <>
+        <ResponsiveContainer width="100%" height={500}>
+          <ComposedChart data={chartData} margin={{ top: 20, right: 40, left: 30, bottom: 40 }}>
+            <CartesianGrid/>
+            <XAxis
+              dataKey="lap"
+              label={{
+                value: 'LAP NUMBER',
+                position: 'insideBottom',
+                offset: -10,
+                fontSize: 11,
+                fontFamily: CHART_FONT_FAMILY,
+                fontWeight: 600,
+                fill: '#333'
+              }}
+              tick={{
+                fontSize: 10,
+                fontFamily: CHART_FONT_FAMILY,
+                fontWeight: 500,
+                fill: '#555'
+              }}
+              interval={Math.floor(chartData.length / 15)}
+            />
+            <YAxis
+              tickFormatter={formatTime}
+              domain={yDomain}
+              label={{
+                value: 'LAP TIME',
+                angle: -90,
+                position: 'insideLeft',
+                offset: -10,
+                fontSize: 11,
+                fontFamily: CHART_FONT_FAMILY,
+                fontWeight: 600,
+                fill: '#333'
+              }}
+              tick={{
+                fontSize: 10,
+                fontFamily: CHART_FONT_FAMILY,
+                fontWeight: 500,
+                fill: '#555'
+              }}
+            />
+            <Tooltip
+              content={({ active, payload, label }) => {
+                if (active && payload && payload.length) {
+                  return (
+                    <Box sx={{ bgcolor: 'white', p: 1.5, border: '1px solid #ccc', borderRadius: 1, boxShadow: 1 }}>
+                      <Typography variant="body2" fontWeight="bold" sx={{ fontFamily: CHART_FONT_FAMILY, mb: 0.5 }}>
+                        LAP {label}
+                      </Typography>
+                      {payload.map((entry: any, index: number) => (
+                        <Typography key={index} variant="body2" sx={{ color: entry.color, fontFamily: CHART_FONT_FAMILY }}>
+                          {entry.name}: {formatTime(entry.value)}
+                        </Typography>
+                      ))}
+                    </Box>
+                  );
+                }
+                return null;
+              }}
+            />
+            {(() => {
+              // Подготавливаем данные с цветами гонщиков как в PaceChart
+              const driversWithColors = selectedDrivers.map((driver) => {
+                const driverCode = getDriverCode(driver);
+                const color = getDriverColor(driverCode, year || '2026');
+                return { driver, color };
+              });
+
+              // Сортируем гонщиков
+              driversWithColors.sort((a, b) => a.driver.localeCompare(b.driver));
+
+              // Для каждого гонщика определяем, является ли его цвет дублирующимся
+              const colorOccurrence: { [key: string]: number } = {};
+              const driversWithDash = driversWithColors.map(({ driver, color }) => {
+                if (!colorOccurrence[color]) {
+                  colorOccurrence[color] = 0;
+                }
+                colorOccurrence[color]++;
+                const isDash = colorOccurrence[color] > 1;
+                return { driver, color, isDash };
+              });
+
+              return driversWithDash.map(({ driver, color, isDash }) => {
+                const needsOutline = getTextColor(color) === '#000';
+                const bestLapNum = bestLapNumByDriver.get(driver);
+
+                return (
+                  <Line
+                    key={driver}
+                    type="monotone"
+                    dataKey={driver}
+                    stroke={color}
+                    strokeWidth={2}
+                    strokeDasharray={isDash ? '5 5' : 'none'}
+                    dot={(dotProps: any) => {
+                      const lap = dotProps?.payload?.lap;
+                      if (bestLapNum === undefined || lap !== bestLapNum) return null;
+                      const { cx, cy } = dotProps;
+                      if (typeof cx !== 'number' || typeof cy !== 'number') return null;
+                      return (
+                        <g transform={`translate(${cx},${cy}) scale(1.25)`}>
+                        <polygon
+    points="0,-8 2.35,-2.4 8,-2.35 3.2,1.4 4.8,7.8 0,4.8 -4.8,7.8 -3.2,1.4 -8,-2.35 -2.35,-2.4"
+    fill={color}
+    stroke={isDash ? '#333' : 'white'}
+    strokeWidth={isDash ? 1.0 : 1.0}
+    strokeDasharray={isDash ? '2 1' : 'none'}
+  />
+</g>
+
+                      );
+                    }}
+                    activeDot={{ r: 7, fill: color, stroke: needsOutline ? '#333' : 'white', strokeWidth: 2 }}
+                    connectNulls={false}
+                  />
+                );
+              });
+            })()}
+          </ComposedChart>
+        </ResponsiveContainer>
+
+        {/* Легенда как в PaceChart */}
+        <Box
+          sx={{
+            width: '100%',
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+            alignItems: 'center',
+            gap: 1,
+            mt: -1,
+            pt: 1,
+          }}
+        >
+          {(() => {
+            // Подготавливаем данные с цветами гонщиков
+            const driversWithColors = selectedDrivers.map((driver) => {
+              const driverCode = getDriverCode(driver);
+              const color = getDriverColor(driverCode, year || '2026');
+              return { driver, color };
+            });
+
+            driversWithColors.sort((a, b) => a.driver.localeCompare(b.driver));
+
+            const colorOccurrence: { [key: string]: number } = {};
+            const driversWithDash = driversWithColors.map(({ driver, color }) => {
+              if (!colorOccurrence[color]) {
+                colorOccurrence[color] = 0;
+              }
+              colorOccurrence[color]++;
+              const isDash = colorOccurrence[color] > 1;
+              return { driver, color, isDash };
+            });
+
+            return driversWithDash.map(({ driver, color, isDash }) => {
+              const textColor = getTextColor(color);
+              const bestLapEntry = bestLapsData.find(d => d.driver === driver);
+
+              let borderStyle = 'none';
+              if (isDash) {
+                borderStyle = `2px dashed #333`;
+              }
+
+              return (
+                <Box
+                  key={driver}
+                  sx={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 1,
+                    px: 1.5,
+                    py: 0.3,
+                    borderRadius: 1,
+                    bgcolor: color,
+                    border: borderStyle,
+                    boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
+                  }}
+                >
+                  <Typography variant="caption" sx={{ fontFamily: CHART_FONT_FAMILY, fontSize: '0.75rem', color: textColor, fontWeight: 500 }}>
+                    {driver}
+                  </Typography>
+                  {bestLapEntry && (
+                    <Typography variant="caption" sx={{ fontFamily: CHART_FONT_FAMILY, fontSize: '0.65rem', color: textColor }}>
+                      ({bestLapEntry.timeFormatted})
+                    </Typography>
+                  )}
+                </Box>
+              );
+            });
+          })()}
+        </Box>
+      </>
+    ) : (
+      <Box sx={{ textAlign: 'center', py: 8 }}>
+        <Typography color="text.secondary" sx={{ fontFamily: CHART_FONT_FAMILY }}>
+          Нет данных о лучших кругах для выбранных гонщиков
+        </Typography>
+      </Box>
+    )}
+  </>
+);
+  };
+
+  return (
+    <Box>
+      {renderContent()}
     </Box>
   );
 };
