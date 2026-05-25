@@ -69,10 +69,16 @@ def save_csv(df: pd.DataFrame, output_path: Path):
     return True
 
 
-def process_all_files(data_dir: Path):
-    """Обрабатывает все файлы historychart (race и sprint)"""
+def process_all_history_chart_files(data_dir: Path, year_filter=None, race_filter=None, session_filter=None):
+    """Обрабатывает все файлы historychart с фильтрацией"""
 
-    folders_to_check = ['race', 'sprint']
+    # Определяем папки для поиска в зависимости от session_filter
+    if session_filter == 'race':
+        folders_to_check = ['race']
+    elif session_filter == 'sprint':
+        folders_to_check = ['sprint']
+    else:
+        folders_to_check = ['race', 'sprint']
 
     print(f"\n{'=' * 60}")
     print(f"[SEARCH] ПОИСК ФАЙЛОВ HISTORY CHART")
@@ -85,9 +91,13 @@ def process_all_files(data_dir: Path):
     for year_dir in data_dir.iterdir():
         if not year_dir.is_dir() or not year_dir.name.isdigit():
             continue
+        if year_filter and year_dir.name != year_filter:
+            continue
 
         for gp_dir in year_dir.iterdir():
             if not gp_dir.is_dir():
+                continue
+            if race_filter and gp_dir.name != race_filter:
                 continue
 
             for folder in folders_to_check:
@@ -138,7 +148,10 @@ def process_all_files(data_dir: Path):
 
 def main():
     parser = argparse.ArgumentParser(description='Парсинг History Chart F1 (Race/Sprint)')
-    parser.add_argument('--all', action='store_true', help='Обработать все')
+    parser.add_argument('--year', help='Год (например 2025)')
+    parser.add_argument('--race', help='Имя папки этапа (например "24. Абу-Даби (Яс Марина)")')
+    parser.add_argument('--session', help='Тип сессии (race/sprint/qualifying/sprint_qualifying)')
+    parser.add_argument('--all', action='store_true', help='Обработать все данные')
     args = parser.parse_args()
 
     script_dir = Path(__file__).parent
@@ -149,7 +162,14 @@ def main():
         sys.exit(1)
 
     print(f"[INFO] Папка с данными: {data_dir}")
-    process_all_files(data_dir)
+
+    if args.all or (not args.year and not args.race and not args.session):
+        process_all_history_chart_files(data_dir)
+    else:
+        process_all_history_chart_files(data_dir,
+                                        year_filter=args.year,
+                                        race_filter=args.race,
+                                        session_filter=args.session)
 
 
 if __name__ == "__main__":

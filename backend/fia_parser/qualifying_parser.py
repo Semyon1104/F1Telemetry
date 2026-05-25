@@ -51,10 +51,13 @@ def save_qualifying_csv(df: pd.DataFrame, output_path: Path):
     return True
 
 
-def process_all_qualifying_files(data_dir: Path):
-    """Обрабатывает все файлы квалификации"""
-
-    folders_to_check = ['qualifying', 'sprint qualifying']
+def process_all_qualifying_files(data_dir: Path, year_filter=None, race_filter=None, session_filter=None):
+    if session_filter == 'qualifying':
+        folders_to_check = ['qualifying']
+    elif session_filter == 'sprint_qualifying':
+        folders_to_check = ['sprint qualifying']
+    else:
+        folders_to_check = ['qualifying', 'sprint qualifying']
 
     print(f"\n{'=' * 60}")
     print(f"[SEARCH] ПОИСК ФАЙЛОВ КВАЛИФИКАЦИИ")
@@ -68,8 +71,13 @@ def process_all_qualifying_files(data_dir: Path):
         if not year_dir.is_dir() or not year_dir.name.isdigit():
             continue
 
+        if year_filter and year_dir.name != year_filter:
+            continue
+
         for gp_dir in year_dir.iterdir():
             if not gp_dir.is_dir():
+                continue
+            if race_filter and gp_dir.name != race_filter:
                 continue
 
             for folder in folders_to_check:
@@ -80,10 +88,6 @@ def process_all_qualifying_files(data_dir: Path):
                 print(f"\n[FOLDER] {year_dir.name}/{gp_dir.name}/{folder}")
 
                 csv_file = folder_path / "qualifying_classification.csv"
-                if csv_file.exists() and csv_file.stat().st_size > 0:
-                    print(f"   [SKIP] CSV уже существует, пропускаем: {csv_file.name}")
-                    skipped += 1
-                    continue
 
                 pdf_files = list(folder_path.glob("*classification*.pdf"))
                 if not pdf_files:
@@ -119,7 +123,10 @@ def process_all_qualifying_files(data_dir: Path):
 
 def main():
     parser = argparse.ArgumentParser(description='Парсинг квалификаций F1')
-    parser.add_argument('--all', action='store_true', help='Обработать все')
+    parser.add_argument('--year', help='Год (например 2025)')
+    parser.add_argument('--race', help='Имя папки этапа (например "24. Абу-Даби (Яс Марина)")')
+    parser.add_argument('--session', help='Тип сессии (race/sprint/qualifying/sprint_qualifying)')
+    parser.add_argument('--all', action='store_true', help='Обработать все данные')
     args = parser.parse_args()
 
     script_dir = Path(__file__).parent
@@ -130,7 +137,11 @@ def main():
         sys.exit(1)
 
     print(f"[INFO] Папка с данными: {data_dir}")
-    process_all_qualifying_files(data_dir)
+    if args.all or (not args.year and not args.race and not args.session):
+        process_all_qualifying_files(data_dir)
+    else:
+        process_all_qualifying_files(data_dir, year_filter=args.year, race_filter=args.race,
+                                     session_filter=args.session)
 
 
 if __name__ == "__main__":

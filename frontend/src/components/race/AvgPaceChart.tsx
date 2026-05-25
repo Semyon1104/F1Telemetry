@@ -86,7 +86,7 @@ const AvgPaceChart: React.FC<AvgPaceChartProps> = ({
           layout="vertical"
           margin={{ top: marginTop, right: 80, left: 80, bottom: marginBottom }}
         >
-          <CartesianGrid strokeDasharray="3 3" />
+          <CartesianGrid strokeDasharray="3 3" stroke="#666" strokeWidth={0.2}/>
           <XAxis
             type="number"
             tickFormatter={formatTime}

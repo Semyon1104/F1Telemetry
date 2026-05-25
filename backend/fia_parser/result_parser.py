@@ -28,7 +28,7 @@ def fix_driver_column(df: pd.DataFrame) -> pd.DataFrame:
         # Если во второй колонке есть буквы (значит там имя), а в третьей колонке пусто или тоже имя
         if re.search(r'[A-Za-zА-Яа-я]', no_value) and (not driver_value or driver_value == '' or driver_value == 'nan'):
             # Переносим номер из первой колонки во вторую
-            tmp_No= str(row['Pos']).strip() if row['Pos'] is not None else ''
+            tmp_No = str(row['Pos']).strip() if row['Pos'] is not None else ''
             tmp_name = str(row['No']).strip() if row['No'] is not None else ''
             df_fixed.at[idx, 'No'] = tmp_No
             # Переносим имя из второй колонки в третью
@@ -47,7 +47,7 @@ def fix_driver_column(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def parse_race_result(pdf_path: Path):
-    """Парсит PDF с самыми быстрыми кругами"""
+    """Парсит PDF с результатами гонки"""
     data = []
 
     try:
@@ -69,11 +69,11 @@ def parse_race_result(pdf_path: Path):
                         # Проверяем, что это строка с данными
                         if row[0] and str(row[0]).strip().isdigit():
                             data.append({
-                                'Pos': str(row[0]).strip(),  # индекс 0
-                                'No': str(row[1]).strip(),  # индекс 1
+                                'Pos': str(row[0]).strip(),
+                                'No': str(row[1]).strip(),
                                 'Driver': str(row[2]).strip(),
                                 'Laps': str(row[6]).strip(),
-                                'Time': str(row[7]).strip(),  # индекс 7
+                                'Time': str(row[7]).strip(),
                                 'Gap': str(row[8]).strip() if len(row) > 10 and row[9] else '',
                                 'Int': str(row[9]).strip() if len(row) > 10 and row[10] else '',
                                 'Pts': str(row[13]).strip() if len(row) > 13 and row[13] is not None else '',
@@ -96,10 +96,17 @@ def save_csv(df: pd.DataFrame, output_path: Path):
     return True
 
 
-def process_all_race_results(data_dir: Path):
-    """Обрабатывает все файлы с результатами гонок"""
+def process_all_race_results(data_dir: Path, year_filter=None, race_filter=None, session_filter=None):
+    """Обрабатывает все файлы с результатами гонок с фильтрацией"""
 
-    folders = ['race', 'sprint']
+    # Определяем папки для поиска в зависимости от session_filter
+    if session_filter == 'race':
+        folders_to_check = ['race']
+    elif session_filter == 'sprint':
+        folders_to_check = ['sprint']
+    else:
+        folders_to_check = ['race', 'sprint']
+
     processed = 0
     skipped = 0
     errors = 0
@@ -111,12 +118,16 @@ def process_all_race_results(data_dir: Path):
     for year_dir in data_dir.iterdir():
         if not year_dir.is_dir() or not year_dir.name.isdigit():
             continue
+        if year_filter and year_dir.name != year_filter:
+            continue
 
         for gp_dir in year_dir.iterdir():
             if not gp_dir.is_dir():
                 continue
+            if race_filter and gp_dir.name != race_filter:
+                continue
 
-            for folder in folders:
+            for folder in folders_to_check:
                 folder_path = gp_dir / folder
                 if not folder_path.exists():
                     continue
@@ -191,7 +202,10 @@ def process_all_race_results(data_dir: Path):
 
 def main():
     parser = argparse.ArgumentParser(description='Парсинг результатов гонки F1')
-    parser.add_argument('--all', action='store_true', help='Обработать все')
+    parser.add_argument('--year', help='Год (например 2025)')
+    parser.add_argument('--race', help='Имя папки этапа (например "24. Абу-Даби (Яс Марина)")')
+    parser.add_argument('--session', help='Тип сессии (race/sprint/qualifying/sprint_qualifying)')
+    parser.add_argument('--all', action='store_true', help='Обработать все данные')
     args = parser.parse_args()
 
     script_dir = Path(__file__).parent
@@ -202,7 +216,14 @@ def main():
         sys.exit(1)
 
     print(f"[INFO] Папка с данными: {data_dir}")
-    process_all_race_results(data_dir)
+
+    if args.all or (not args.year and not args.race and not args.session):
+        process_all_race_results(data_dir)
+    else:
+        process_all_race_results(data_dir,
+                                 year_filter=args.year,
+                                 race_filter=args.race,
+                                 session_filter=args.session)
 
 
 if __name__ == "__main__":

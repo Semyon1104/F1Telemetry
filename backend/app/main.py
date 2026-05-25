@@ -66,135 +66,67 @@ def get_available_races(year: str):
 
 
 def get_session_types(year: str, race_folder: str):
-    """Возвращает доступные типы сессий"""
+    """Возвращает доступные типы сессий (просто по наличию папок)"""
     race_dir = DATA_DIR / year / race_folder
     if not race_dir.exists():
         return []
 
     session_types = []
 
-    # Папки с пробелами в названиях
-    if (race_dir / "race" / "race_lap_analysis.csv").exists():
+    # Проверяем наличие папок (даже если они пустые)
+    if (race_dir / "race").exists():
         session_types.append({"id": "race", "name": "Гонка"})
-    if (race_dir / "qualifying" / "qualifying_classification.csv").exists():
+    if (race_dir / "qualifying").exists():
         session_types.append({"id": "qualifying", "name": "Квалификация"})
-    if (race_dir / "sprint" / "race_lap_analysis.csv").exists():
+    if (race_dir / "sprint").exists():
         session_types.append({"id": "sprint", "name": "Спринт"})
-    if (race_dir / "sprint qualifying" / "qualifying_classification.csv").exists():
+    if (race_dir / "sprint qualifying").exists():
         session_types.append({"id": "sprint_qualifying", "name": "Спринт-квалификация"})
 
     return session_types
 
 
 def load_data(year: str, race_folder: str, session_type: str):
-    """Загружает данные для указанной сессии"""
     global current_processor, current_file_info
 
     try:
         race_dir = DATA_DIR / year / race_folder
+        session_folder_map = {
+            'race': 'race',
+            'sprint': 'sprint',
+            'qualifying': 'qualifying',
+            'sprint_qualifying': 'sprint qualifying'
+        }
+        session_folder = session_folder_map.get(session_type, 'race')
+        folder_path = race_dir / session_folder
 
-        if session_type == "race":
-            file_path = race_dir / "race" / "race_lap_analysis.csv"
-            if not file_path.exists():
-                raise FileNotFoundError(f"Файл гонки не найден: {file_path}")
+        # Всегда создаём информацию о сессии, даже если CSV нет
+        current_file_info = {
+            "year": year,
+            "race_folder": race_folder,
+            "session_type": session_type,
+            "name": f"{race_folder.replace('-', ' ')} - {session_type}",
+            "qualifying_data": None
+        }
 
-            current_processor = DataProcessor(str(file_path))
-            current_file_info = {
-                "year": year,
-                "race_folder": race_folder,
-                "session_type": "race",
-                "name": f"{race_folder.replace('-', ' ')} - Гонка"
-            }
-            print(f"Loaded race: {len(current_processor.laps)} laps, {len(current_processor.drivers)} drivers")
+        # Пытаемся загрузить данные, но не возвращаем False если их нет
+        if session_type in ['race', 'sprint']:
+            lap_file = folder_path / "race_lap_analysis.csv"
+            if lap_file.exists():
+                current_processor = DataProcessor(str(lap_file))
+            else:
+                current_processor = None
 
-
-
-        elif session_type == "qualifying":
-
-            file_path = race_dir / "qualifying" / "qualifying_classification.csv"
-
-            if not file_path.exists():
-                raise FileNotFoundError(f"Файл квалификации не найден: {file_path}")
-
-            current_file_info = {
-
-                "year": year,
-
-                "race_folder": race_folder,
-
-                "session_type": "qualifying",
-
-                "name": f"{race_folder.replace('-', ' ')} - Квалификация"
-
-            }
-
-            # Загружаем данные квалификации для отображения
-
-            df = pd.read_csv(file_path, encoding='utf-8-sig')
-
-            # Заменяем NaN на None для корректной JSON сериализации
-
-            df = df.replace({pd.NA: None, float('nan'): None})
-
-            df = df.where(pd.notna(df), None)
-
+        elif session_type in ['qualifying', 'sprint_qualifying']:
+            qualifying_file = folder_path / "qualifying_classification.csv"
+            if qualifying_file.exists():
+                df = pd.read_csv(qualifying_file, encoding='utf-8-sig')
+                df = df.replace({pd.NA: None, float('nan'): None})
+                df = df.where(pd.notna(df), None)
+                current_file_info["qualifying_data"] = df.to_dict('records')
             current_processor = None
 
-            current_file_info["qualifying_data"] = df.to_dict('records')
-
-            print(f"Loaded qualifying: {len(df)} rows")
-
-
-        elif session_type == "sprint":
-
-            file_path = race_dir / "sprint" / "race_lap_analysis.csv"
-            if not file_path.exists():
-                raise FileNotFoundError(f"Файл спринта не найден: {file_path}")
-
-            current_processor = DataProcessor(str(file_path))
-            current_file_info = {
-                "year": year,
-                "race_folder": race_folder,
-                "session_type": "sprint",
-                "name": f"{race_folder.replace('-', ' ')} - Спринт"
-            }
-            print(f"Loaded sprint: {len(current_processor.laps)} laps, {len(current_processor.drivers)} drivers")
-
-
-
-        elif session_type == "sprint_qualifying":
-
-            file_path = race_dir / "sprint qualifying" / "qualifying_classification.csv"
-
-            if not file_path.exists():
-                raise FileNotFoundError(f"Файл спринт-квалификации не найден: {file_path}")
-
-            current_file_info = {
-
-                "year": year,
-
-                "race_folder": race_folder,
-
-                "session_type": "sprint_qualifying",
-
-                "name": f"{race_folder.replace('-', ' ')} - Спринт-квалификация"
-
-            }
-
-            df = pd.read_csv(file_path, encoding='utf-8-sig')
-
-            # Заменяем NaN на None для корректной JSON сериализации
-
-            df = df.replace({pd.NA: None, float('nan'): None})
-
-            df = df.where(pd.notna(df), None)
-
-            current_processor = None
-
-            current_file_info["qualifying_data"] = df.to_dict('records')
-
-            print(f"Loaded sprint qualifying: {len(df)} rows")
-
+        # Всегда возвращаем True, чтобы не было 404
         return True
 
     except Exception as e:
@@ -261,14 +193,28 @@ async def get_current():
 
 @app.get("/api/drivers")
 async def get_drivers():
-    """Получить список гонщиков (только для гонки и спринта)"""
-    if current_processor is None:
-        if current_file_info and current_file_info.get('session_type') in ['qualifying', 'sprint_qualifying']:
-            raise HTTPException(status_code=400, detail="Для квалификации список гонщиков будет доступен позже")
-        raise HTTPException(status_code=500, detail="Данные не загружены")
+    """Получить список гонщиков"""
+    try:
+        if current_processor is not None:
+            drivers_info = current_processor.get_drivers_info()
+            return {"drivers": drivers_info}
 
-    drivers_info = current_processor.get_drivers_info()
-    return {"drivers": drivers_info}
+        # Если нет current_processor, но есть данные квалификации
+        if current_file_info:
+            session_type = current_file_info.get('session_type')
+            if session_type in ['qualifying', 'sprint_qualifying']:
+                qualifying_data = current_file_info.get('qualifying_data')
+                if qualifying_data and len(qualifying_data) > 0:
+                    drivers = list(set([row.get('Driver') for row in qualifying_data if row.get('Driver')]))
+                    drivers_info = [{"name": name, "code": name.split()[-1][:3].upper()} for name in drivers]
+                    return {"drivers": drivers_info}
+
+        # Если нет данных, возвращаем пустой список (не ошибку)
+        return {"drivers": []}
+
+    except Exception as e:
+        print(f"Error in get_drivers: {e}")
+        return {"drivers": []}
 
 
 @app.post("/api/plot-data")
@@ -306,6 +252,8 @@ async def update_data():
         qualifying_parser = parsers_dir / "qualifying_parser.py"
         lap_parser = parsers_dir / "lap_parser.py"
         fastest_laps_parser = parsers_dir / "fastest_laps_parser.py"
+        # После fastest_laps_parser, добавь:
+        championship_parser = parsers_dir / "drivers_championship_parser.py"
 
         if not qualifying_parser.exists():
             raise HTTPException(status_code=404, detail=f"Парсер квалификации не найден: {qualifying_parser}")
@@ -329,7 +277,6 @@ async def update_data():
         result_q = subprocess.run(
             [sys.executable, str(qualifying_parser), "--all"],
             cwd=str(parsers_dir),
-            capture_output=True,
             text=True,
             timeout=300,
             encoding='utf-8',
@@ -353,7 +300,6 @@ async def update_data():
         result_l = subprocess.run(
             [sys.executable, str(lap_parser), "--all"],
             cwd=str(parsers_dir),
-            capture_output=True,
             text=True,
             timeout=300,
             encoding='utf-8',
@@ -379,7 +325,6 @@ async def update_data():
         result_f = subprocess.run(
             [sys.executable, str(fastest_laps_parser), "--all"],
             cwd=str(parsers_dir),
-            capture_output=True,
             text=True,
             timeout=300,
             encoding='utf-8',
@@ -421,6 +366,92 @@ async def update_data():
         print(f"Update error: {e}")
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/update-selected")
+async def update_selected_data(request: dict):
+    """Запускает парсеры только для выбранного года, этапа и сессии"""
+    year = request.get('year')
+    race_folder = request.get('race_folder')
+    session_type = request.get('session_type')
+
+    if not year or not race_folder or not session_type:
+        raise HTTPException(status_code=400, detail="Не указаны год, этап и тип сессии")
+
+    parsers_dir = Path(__file__).parent.parent / "fia_parser"
+    data_dir = Path(__file__).parent.parent / "data"
+
+    race_path = data_dir / year / race_folder
+    if not race_path.exists():
+        raise HTTPException(status_code=404, detail="Папка этапа не найдена")
+
+    # Определяем подпапку сессии
+    session_folder_map = {
+        'race': 'race',
+        'sprint': 'sprint',
+        'qualifying': 'qualifying',
+        'sprint_qualifying': 'sprint qualifying'
+    }
+    session_folder = session_folder_map.get(session_type)
+    if not session_folder:
+        raise HTTPException(status_code=400, detail="Неизвестный тип сессии")
+
+    session_path = race_path / session_folder
+    if not session_path.exists():
+        session_path.mkdir(parents=True, exist_ok=True)
+
+    # Список парсеров с их аргументами
+    parsers = [
+        ("qualifying_parser.py", ["--year", year, "--race", race_folder, "--session", session_type]),
+        ("lap_parser.py", ["--year", year, "--race", race_folder, "--session", session_type]),
+        ("fastest_laps_parser.py", ["--year", year, "--race", race_folder, "--session", session_type]),
+        ("drivers_championship_parser.py", ["--year", year, "--race", race_folder, "--session", session_type]),
+        ("constructors_championship_parser.py", ["--year", year, "--race", race_folder, "--session", session_type]),
+        ("best_sector_parser.py", ["--year", year, "--race", race_folder, "--session", session_type]),
+        ("all_sector_parser.py", ["--year", year, "--race", race_folder, "--session", session_type]),
+        ("result_parser.py", ["--year", year, "--race", race_folder, "--session", session_type]),
+        ("lap_chart_parser.py", ["--year", year, "--race", race_folder, "--session", session_type]),
+        ("history_chart_parser.py", ["--year", year, "--race", race_folder, "--session", session_type]),
+    ]
+
+    results = []
+    for parser_name, args in parsers:
+        parser_path = parsers_dir / parser_name
+        if not parser_path.exists():
+            results.append({"parser": parser_name, "status": "skipped", "reason": "файл не найден"})
+            continue
+
+        print(f"\nRunning {parser_name} for {year}/{race_folder}/{session_type}...")
+        result = subprocess.run(
+            [sys.executable, str(parser_path)] + args,
+            cwd=str(parsers_dir),
+            text=True,
+            timeout=300,
+            encoding='utf-8',
+            errors='replace'
+        )
+        results.append({
+            "parser": parser_name,
+            "returncode": result.returncode,
+            "stdout": result.stdout[-500:] if result.stdout else "",
+            "stderr": result.stderr[-500:] if result.stderr else ""
+        })
+
+    # ✅ ВАЖНО: После парсинга перезагружаем данные для выбранной сессии
+    load_data(year, race_folder, session_type)
+
+    # Собираем список созданных/обновлённых CSV
+    csv_files = []
+    if session_path.exists():
+        for csv_file in session_path.glob("*.csv"):
+            csv_files.append(str(csv_file.relative_to(data_dir)))
+
+    return {
+        "status": "success",
+        "message": f"Обработано {len(results)} парсеров",
+        "csv_files": csv_files,
+        "results": results
+    }
+
 
 
 @app.get("/api/fastest-laps/{race_key}")
@@ -555,7 +586,6 @@ async def get_qualifying(race_key: str, year: str = "2026"):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-
 @app.get("/api/race-result/{race_key}")
 async def get_race_result(race_key: str, year: str = "2026", session: str = "race"):
     """Возвращает данные из race_classification.csv"""
@@ -578,7 +608,7 @@ async def get_race_result(race_key: str, year: str = "2026", session: str = "rac
                     break
 
         if not race_folder:
-            raise HTTPException(status_code=404, detail=f"Гонка не найдена: {race_key}")
+            return {"status": "error", "message": "Race not found", "data": []}
 
         if session == 'sprint':
             search_folders = ['sprint']
@@ -592,13 +622,13 @@ async def get_race_result(race_key: str, year: str = "2026", session: str = "rac
                 df = df.replace({pd.NA: None, float('nan'): None})
                 return {"status": "success", "data": df.to_dict('records')}
 
-        raise HTTPException(status_code=404, detail="Файл результатов не найден")
+        # Если файл не найден, возвращаем пустой массив, а не ошибку
+        return {"status": "success", "data": []}
+
     except Exception as e:
         print(f"Ошибка: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        return {"status": "error", "message": str(e), "data": []}
 
-
-# backend/main.py
 
 @app.post("/api/parse-fast-result")
 async def parse_fast_result(request: dict):
@@ -632,7 +662,6 @@ async def parse_fast_result(request: dict):
         # Запускаем парсер
         result = subprocess.run(
             [sys.executable, str(parser_path), "--path", str(image_path)],
-            capture_output=True,
             text=True,
             timeout=300
         )
@@ -747,3 +776,276 @@ async def upload_driver_photo(
         print(f"Ошибка: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
+
+@app.get("/api/drivers-championship/{race_key}")
+async def get_drivers_championship(race_key: str, year: str = "2026", session: str = "race"):
+    """Возвращает данные чемпионата гонщиков из drivers_championship.csv"""
+    try:
+        year_dir = DATA_DIR / year
+
+        import re
+        match = re.match(r'^(\d+)', race_key)
+        if match:
+            race_number = match.group(1)
+            race_folder = None
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and folder.name.startswith(race_number):
+                    race_folder = folder
+                    break
+        else:
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and race_key.lower() in folder.name.lower():
+                    race_folder = folder
+                    break
+
+        if not race_folder:
+            raise HTTPException(status_code=404, detail=f"Гонка не найдена: {race_key}")
+
+        # Определяем папку в зависимости от типа сессии
+        if session == 'sprint':
+            session_folder = 'sprint'
+        else:
+            session_folder = 'race'
+
+        csv_path = race_folder / session_folder / "drivers_championship.csv"
+
+        if not csv_path.exists():
+            # Пробуем найти в другой папке
+            alt_path = race_folder / "race" / "drivers_championship.csv"
+            if alt_path.exists():
+                csv_path = alt_path
+            else:
+                print(f"CSV not found: {csv_path}")
+                return {"status": "error", "message": "Файл чемпионата не найден", "data": []}
+
+        df = pd.read_csv(csv_path, encoding='utf-8-sig', sep=';')
+
+        # Заменяем пустые значения на None для JSON
+        df = df.replace({pd.NA: None, float('nan'): None})
+        df = df.where(pd.notna(df), None)
+
+        # Преобразуем в список словарей
+        data = df.to_dict('records')
+
+        return {"status": "success", "data": data}
+
+    except Exception as e:
+        print(f"Ошибка загрузки чемпионата: {e}")
+        traceback.print_exc()
+        return {"status": "error", "message": str(e), "data": []}
+
+
+@app.get("/api/constructors-championship/{race_key}")
+async def get_constructors_championship(race_key: str, year: str = "2026", session: str = "race"):
+    """Возвращает данные чемпионата конструкторов из constructors_championship.csv"""
+    try:
+        year_dir = DATA_DIR / year
+
+        import re
+        match = re.match(r'^(\d+)', race_key)
+        if match:
+            race_number = match.group(1)
+            race_folder = None
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and folder.name.startswith(race_number):
+                    race_folder = folder
+                    break
+        else:
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and race_key.lower() in folder.name.lower():
+                    race_folder = folder
+                    break
+
+        if not race_folder:
+            raise HTTPException(status_code=404, detail=f"Гонка не найдена: {race_key}")
+
+        # Определяем папку в зависимости от типа сессии
+        if session == 'sprint':
+            session_folder = 'sprint'
+        else:
+            session_folder = 'race'
+
+        csv_path = race_folder / session_folder / "constructors_championship.csv"
+
+        if not csv_path.exists():
+            # Пробуем найти в другой папке
+            alt_path = race_folder / "race" / "constructors_championship.csv"
+            if alt_path.exists():
+                csv_path = alt_path
+            else:
+                print(f"CSV not found: {csv_path}")
+                return {"status": "error", "message": "Файл чемпионата конструкторов не найден", "data": []}
+
+        df = pd.read_csv(csv_path, encoding='utf-8-sig', sep=',')
+
+        # Заменяем пустые значения на None для JSON
+        df = df.replace({pd.NA: None, float('nan'): None})
+        df = df.where(pd.notna(df), None)
+
+        # Преобразуем в список словарей
+        data = df.to_dict('records')
+
+        return {"status": "success", "data": data}
+
+    except Exception as e:
+        print(f"Ошибка загрузки чемпионата конструкторов: {e}")
+        traceback.print_exc()
+        return {"status": "error", "message": str(e), "data": []}
+
+
+@app.get("/api/lap-chart/{race_key}")
+async def get_lap_chart(race_key: str, year: str = "2026", session: str = "race"):
+    """Возвращает данные из lapchart.csv"""
+    try:
+        year_dir = DATA_DIR / year
+
+        import re
+        match = re.match(r'^(\d+)', race_key)
+        if match:
+            race_number = match.group(1)
+            race_folder = None
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and folder.name.startswith(race_number):
+                    race_folder = folder
+                    break
+        else:
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and race_key.lower() in folder.name.lower():
+                    race_folder = folder
+                    break
+
+        if not race_folder:
+            raise HTTPException(status_code=404, detail=f"Гонка не найдена: {race_key}")
+
+        # Определяем папку в зависимости от типа сессии
+        if session == 'sprint':
+            session_folder = 'sprint'
+        else:
+            session_folder = 'race'
+
+        csv_path = race_folder / session_folder / "lapchart.csv"
+
+        if not csv_path.exists():
+            # Пробуем найти в другой папке
+            alt_path = race_folder / "race" / "lapchart.csv"
+            if alt_path.exists():
+                csv_path = alt_path
+            else:
+                print(f"CSV not found: {csv_path}")
+                return {"status": "error", "message": "Файл lap chart не найден", "data": []}
+
+        df = pd.read_csv(csv_path, encoding='utf-8-sig')
+
+        # Преобразуем все колонки (кроме Lap) в целые числа
+        for col in df.columns:
+            if col != 'Lap':
+                # Преобразуем в строку, удаляем .0, преобразуем обратно
+                df[col] = df[col].apply(lambda x: str(int(float(x))) if x and pd.notna(x) and str(x) != '' else '')
+
+        # Заменяем пустые значения на None для JSON
+        df = df.replace({pd.NA: None, float('nan'): None})
+        df = df.where(pd.notna(df), None)
+
+        # Преобразуем в список словарей
+        data = df.to_dict('records')
+
+        return {"status": "success", "data": data}
+
+    except Exception as e:
+        print(f"Ошибка загрузки lap chart: {e}")
+        traceback.print_exc()
+        return {"status": "error", "message": str(e), "data": []}
+
+@app.get("/api/best-sectors/{race_key}")
+async def get_best_sectors(race_key: str, year: str = "2026", session: str = "race"):
+    """Возвращает данные из best_sector_times.csv"""
+    try:
+        year_dir = DATA_DIR / year
+
+        import re
+        match = re.match(r'^(\d+)', race_key)
+        if match:
+            race_number = match.group(1)
+            race_folder = None
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and folder.name.startswith(race_number):
+                    race_folder = folder
+                    break
+        else:
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and race_key.lower() in folder.name.lower():
+                    race_folder = folder
+                    break
+
+        if not race_folder:
+            raise HTTPException(status_code=404, detail=f"Гонка не найдена: {race_key}")
+
+        # Определяем папку в зависимости от типа сессии
+        session_folder_map = {
+            'race': 'race',
+            'sprint': 'sprint',
+            'qualifying': 'qualifying',
+            'sprint_qualifying': 'sprint qualifying'
+        }
+        session_folder = session_folder_map.get(session, 'race')
+
+        csv_path = race_folder / session_folder / "best_sector_times.csv"
+
+        if not csv_path.exists():
+            print(f"CSV not found: {csv_path}")
+            return {"status": "error", "message": "Файл best sector times не найден", "data": []}
+
+        df = pd.read_csv(csv_path, encoding='utf-8-sig')
+        df = df.replace({pd.NA: None, float('nan'): None})
+        data = df.to_dict('records')
+
+        return {"status": "success", "data": data}
+
+    except Exception as e:
+        print(f"Ошибка загрузки best sectors: {e}")
+        traceback.print_exc()
+        return {"status": "error", "message": str(e), "data": []}
+
+
+@app.get("/api/sector-analysis/{race_key}")
+async def get_sector_analysis(race_key: str, year: str = "2026", session: str = "race"):
+    """Возвращает данные из sector_analysis.csv"""
+    try:
+        year_dir = DATA_DIR / year
+        # Поиск папки гонки по race_key (как в других эндпоинтах)
+        import re
+        match = re.match(r'^(\d+)', race_key)
+        if match:
+            race_number = match.group(1)
+            race_folder = None
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and folder.name.startswith(race_number):
+                    race_folder = folder
+                    break
+        else:
+            for folder in year_dir.iterdir():
+                if folder.is_dir() and race_key.lower() in folder.name.lower():
+                    race_folder = folder
+                    break
+        if not race_folder:
+            raise HTTPException(status_code=404, detail="Race not found")
+
+        # Определяем папку сессии
+        session_folder_map = {
+            'race': 'race',
+            'sprint': 'sprint',
+            'qualifying': 'qualifying',
+            'sprint_qualifying': 'sprint qualifying'
+        }
+        session_folder = session_folder_map.get(session, 'race')
+        csv_path = race_folder / session_folder / "sector_analysis.csv"
+
+        if not csv_path.exists():
+            return {"status": "error", "message": "CSV not found", "data": []}
+
+        df = pd.read_csv(csv_path, encoding='utf-8-sig')
+        df = df.fillna('')
+        return {"status": "success", "data": df.to_dict('records')}
+    except Exception as e:
+        print(f"Error: {e}")
+        return {"status": "error", "message": str(e), "data": []}

@@ -12,6 +12,12 @@ import { handleExportPNG } from './utils/exportUtils';
 import GapChart from './race/GapChart';
 import BoxPlotChart from './race/BoxPlotChart';
 import FastResultTable from './race/FastResultTable';
+import HistoryChart from './race/HistoryChart';
+import BestSectorsTable from './race/BestSectorsTable';
+import BestSectorsMap from './race/BestSectorsMap';
+import BestSectorsStats from './race/BestSectorsStats';
+import { driverCodeToFullName } from './utils/driverColors';
+
 import html2canvas from 'html2canvas';
 
 // Шрифт как в QualifyingDashboard
@@ -71,24 +77,24 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({
 }) => {
   const exportRef = useRef<HTMLDivElement>(null);
   const tableExportRef = useRef<HTMLDivElement>(null);
-  const [viewMode, setViewMode] = useState<'pace' | 'bestLaps' | 'fastResult'>('pace');
-  const [paceSubMode, setPaceSubMode] = useState<'line' | 'avg' | 'table' | 'gap' | 'boxplot'>('line');
+  const historyExportRef = useRef<HTMLDivElement>(null);
+  const [viewMode, setViewMode] = useState<'pace' | 'bestLaps' | 'fastResult' | 'bestSectors' | 'allSectors'>('pace');
+  const [paceSubMode, setPaceSubMode] = useState<'line' | 'avg' | 'table' | 'gap' | 'boxplot' | 'history'>('line');
   const [bestLapsSubMode, setBestLapsSubMode] = useState<'bars' | 'stars' | 'table'>('stars');
   const [removeOutliers, setRemoveOutliers] = useState(false);
   const [colorMode, setColorMode] = useState<'row' | 'column'>('row');
+  const [bestSectorsSubMode, setBestSectorsSubMode] = useState<'table' | 'map'>('table');
+  const [sectorData, setSectorData] = useState<any[]>([]);
+  const [sectorDataLoading, setSectorDataLoading] = useState(false);
+  const [bestSectorsDataSource, setBestSectorsDataSource] = useState<'race' | 'qualifying'>('race');
+  const [allSectorsSubMode, setAllSectorsSubMode] = useState<'stats' | 'map'>('stats');
+const [allSectorsDataSource, setAllSectorsDataSource] = useState<'race' | 'qualifying'>('race');
 
-  if (!data || !data.laps) {
-    return (
-      <Box sx={{ textAlign: 'center', py: 4 }}>
-        <Typography sx={{ fontFamily: TYPOGRAPHY.family.primary }}>
-          No data available
-        </Typography>
-      </Box>
-    );
-  }
+// ✅ Защита от undefined
+  const hasData = data && data.laps && data.laps.length > 0;
 
-  // Таблица
-  const tableData = data.laps.map((lap: number, index: number) => {
+  // ✅ Таблица с защитой
+  const tableData = hasData ? data.laps.map((lap: number, index: number) => {
     const row: any = { lap };
     selectedDrivers.forEach((driver) => {
       if (data[driver] && data[driver][index] !== null) {
@@ -98,54 +104,58 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({
       }
     });
     return row;
-  });
+  }) : [];
 
-  // Лучшие круги
+  // ✅ Лучшие круги с защитой
   const bestLapsData: { driver: string; lap: number; time: number; timeFormatted: string; color: string }[] = [];
-  selectedDrivers.forEach((driver, index) => {
-    if (data[driver]) {
-      let bestTime = Infinity;
-      let bestLapNum = -1;
-      data[driver].forEach((time: number | null, idx: number) => {
-        if (time !== null && time < bestTime) {
-          bestTime = time;
-          bestLapNum = idx + 2;
-        }
-      });
-      if (bestTime !== Infinity && bestLapNum > 0) {
-        bestLapsData.push({
-          driver,
-          lap: bestLapNum,
-          time: bestTime,
-          timeFormatted: formatTime(bestTime),
-          color: colorPalette[index % colorPalette.length]
+  if (hasData) {
+    selectedDrivers.forEach((driver, index) => {
+      if (data[driver]) {
+        let bestTime = Infinity;
+        let bestLapNum = -1;
+        data[driver].forEach((time: number | null, idx: number) => {
+          if (time !== null && time < bestTime) {
+            bestTime = time;
+            bestLapNum = idx + 2;
+          }
         });
+        if (bestTime !== Infinity && bestLapNum > 0) {
+          bestLapsData.push({
+            driver,
+            lap: bestLapNum,
+            time: bestTime,
+            timeFormatted: formatTime(bestTime),
+            color: colorPalette[index % colorPalette.length]
+          });
+        }
       }
-    }
-  });
-  bestLapsData.sort((a, b) => a.time - b.time);
+    });
+    bestLapsData.sort((a, b) => a.time - b.time);
+  }
   const bestLapNumByDriver = new Map(bestLapsData.map((lap) => [lap.driver, lap.lap]));
 
-  // Средний темп
+  // ✅ Средний темп с защитой
   const avgPaceData: { driver: string; avgTime: number; avgTimeFormatted: string; color: string }[] = [];
-  selectedDrivers.forEach((driver, index) => {
-    if (!data[driver]) return;
-    let validTimes = (data[driver] as (number | null)[]).filter((t) => t !== null) as number[];
-    if (validTimes.length === 0) return;
-    const filteredTimes = removeOutliersFromTimes(validTimes, removeOutliers);
-    if (filteredTimes.length === 0) return;
-    const avg = filteredTimes.reduce((acc, t) => acc + t, 0) / filteredTimes.length;
-    avgPaceData.push({
-      driver,
-      avgTime: avg,
-      avgTimeFormatted: formatTime(avg),
-      color: colorPalette[index % colorPalette.length],
+  if (hasData) {
+    selectedDrivers.forEach((driver, index) => {
+      if (!data[driver]) return;
+      let validTimes = (data[driver] as (number | null)[]).filter((t) => t !== null) as number[];
+      if (validTimes.length === 0) return;
+      const filteredTimes = removeOutliersFromTimes(validTimes, removeOutliers);
+      if (filteredTimes.length === 0) return;
+      const avg = filteredTimes.reduce((acc, t) => acc + t, 0) / filteredTimes.length;
+      avgPaceData.push({
+        driver,
+        avgTime: avg,
+        avgTimeFormatted: formatTime(avg),
+        color: colorPalette[index % colorPalette.length],
+      });
     });
-  });
-  avgPaceData.sort((a, b) => a.avgTime - b.avgTime);
+    avgPaceData.sort((a, b) => a.avgTime - b.avgTime);
+  }
 
-  // Данные для графика
-  const chartData = data.laps.map((lap: number, index: number) => {
+  // ✅ Данные для графика с защитой
+  const chartData = hasData ? data.laps.map((lap: number, index: number) => {
     const point: any = { lap };
     selectedDrivers.forEach((driver) => {
       if (data[driver] && data[driver][index] !== null) {
@@ -153,9 +163,50 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({
       }
     });
     return point;
-  });
+  }) : [];
+
+  useEffect(() => {
+  const loadSectorData = async () => {
+    // Определяем какой session type использовать для запроса
+    let apiSessionType = sessionType;
+
+    // Если выбран режим BEST SECTORS и источник данных "qualifying"
+    if (viewMode === 'bestSectors' && bestSectorsDataSource === 'qualifying') {
+      // Для гонки/спринта используем qualifying данные
+      if (sessionType === 'race') {
+        apiSessionType = 'qualifying';
+      } else if (sessionType === 'sprint') {
+        apiSessionType = 'sprint_qualifying';
+      }
+    }
+
+    if (!raceTitle) return;
+
+    setSectorDataLoading(true);
+    try {
+      const raceKey = encodeURIComponent(raceTitle.split(' - ')[0]);
+      const response = await fetch(
+        `http://localhost:8000/api/best-sectors/${raceKey}?year=${year}&session=${apiSessionType}`
+      );
+      const data = await response.json();
+      if (data.status === 'success' && Array.isArray(data.data)) {
+        setSectorData(data.data);
+      } else {
+        setSectorData([]);
+      }
+    } catch (err) {
+      console.error('Ошибка загрузки best sectors:', err);
+      setSectorData([]);
+    } finally {
+      setSectorDataLoading(false);
+    }
+  };
+
+  loadSectorData();
+}, [raceTitle, year, sessionType, viewMode, bestSectorsDataSource]);
 
   const getFilteredChartData = () => {
+      if (!data?.laps) return [];
     if (!removeOutliers) return chartData;
     return chartData.map((point: any) => {
       const newPoint: any = { lap: point.lap };
@@ -241,6 +292,8 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({
   const onExport = async () => {
   if (viewMode === 'pace' && paceSubMode === 'table') {
     await onExportTable();
+  } else if (viewMode === 'pace' && paceSubMode === 'history') {
+    await onExportHistory();
   } else {
     if (!exportRef.current) return;
     try {
@@ -308,6 +361,74 @@ const onExportTable = async () => {
   }
 };
 
+const onExportHistory = async () => {
+  if (!historyExportRef.current) return;
+
+  let tempDiv: HTMLDivElement | null = null;
+
+  try {
+    const originalElement = historyExportRef.current;
+    const clone = originalElement.cloneNode(true) as HTMLElement;
+
+    // Находим canvas в клоне и принудительно перерисовываем его
+    const clonedCanvas = clone.querySelector('canvas') as HTMLCanvasElement;
+    if (clonedCanvas) {
+      // Копируем содержимое из оригинального canvas
+      const originalCanvas = originalElement.querySelector('canvas') as HTMLCanvasElement;
+      if (originalCanvas && originalCanvas.width > 0 && originalCanvas.height > 0) {
+        const ctx = clonedCanvas.getContext('2d');
+        if (ctx) {
+          clonedCanvas.width = originalCanvas.width;
+          clonedCanvas.height = originalCanvas.height;
+          ctx.drawImage(originalCanvas, 0, 0);
+        }
+      }
+    }
+
+    tempDiv = document.createElement('div');
+    tempDiv.style.position = 'fixed';
+    tempDiv.style.top = '0';
+    tempDiv.style.left = '0';
+    tempDiv.style.zIndex = '10000';
+    tempDiv.style.backgroundColor = '#cfcfcf';
+    tempDiv.style.padding = '20px';
+    tempDiv.style.width = 'auto';
+    tempDiv.style.minWidth = '100vw';
+    tempDiv.style.maxHeight = 'none';
+    tempDiv.style.overflow = 'visible';
+    tempDiv.style.border = 'none';
+
+    tempDiv.appendChild(clone);
+    document.body.appendChild(tempDiv);
+
+    // Даем время на отрисовку
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    const canvas = await html2canvas(tempDiv, {
+      scale: 3,
+      backgroundColor: '#cfcfcf',
+      logging: false,
+      useCORS: true,
+      windowWidth: tempDiv.scrollWidth,
+      windowHeight: tempDiv.scrollHeight,
+    });
+
+    const link = document.createElement('a');
+    const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+    link.download = `history_chart_${timestamp}.png`;
+    link.href = canvas.toDataURL();
+    link.click();
+
+  } catch (error) {
+    console.error('Ошибка при экспорте истории:', error);
+    alert('Ошибка при сохранении графика');
+  } finally {
+    if (tempDiv && document.body.contains(tempDiv)) {
+      document.body.removeChild(tempDiv);
+    }
+  }
+};
+
   const getHeaderTitle = () => {
     const sessionName = sessionType === 'sprint' ? 'SPRINT' : 'RACE';
     let cleanTitle = raceTitle || '';
@@ -323,6 +444,7 @@ const onExportTable = async () => {
         case 'table': return 'LAP TIMES TABLE';
         case 'gap': return 'DRIVERS GAPS';
         case 'boxplot': return 'BOX PLOT ANALYSIS';
+        case 'history': return ' POSITION HISTORY';
         default: return '';
       }
     } else if (viewMode === 'bestLaps') {
@@ -339,6 +461,15 @@ const onExportTable = async () => {
 
   const renderContent = () => {
     if (viewMode === 'pace') {
+      if (!hasData) {
+        return (
+          <Box sx={{ textAlign: 'center', py: 4 }}>
+            <Typography sx={{ fontFamily: TYPOGRAPHY.family.primary }}>
+              Нет данных для графиков. Нажмите "Построить" после выбора гонщиков.
+            </Typography>
+          </Box>
+        );
+      }
       if (paceSubMode === 'boxplot') {
         return (
           <BoxPlotChart
@@ -382,7 +513,45 @@ const onExportTable = async () => {
             domain={avgBarsDomain}
           />
         );
-      } else {
+      } else if (paceSubMode === 'history') {
+  return (
+    <div ref={historyExportRef}>
+      <Box sx={{ mb: 2, textAlign: 'center' }}>
+        <Typography
+          variant="h6"
+          gutterBottom
+          sx={{
+            fontFamily: TYPOGRAPHY.family.accent,
+            fontWeight: 800,
+            letterSpacing: '-0.02em',
+            fontSize: '1.2rem',
+            color: '#e10600',
+            mb: 0.5
+          }}
+        >
+          {getHeaderTitle()}
+        </Typography>
+        <Typography
+          variant="subtitle1"
+          sx={{
+            fontFamily: TYPOGRAPHY.family.primary,
+            fontWeight: 600,
+            fontSize: '0.85rem',
+            color: '#333'
+          }}
+        >
+          {getSubtitle()}
+        </Typography>
+      </Box>
+      <HistoryChart
+        raceTitle={raceTitle}
+        year={year}
+        sessionType={sessionType}
+        selectedDrivers={selectedDrivers}
+      />
+    </div>
+  );
+} else {
         return (
           <GapChart
             raceTitle={raceTitle}
@@ -393,6 +562,15 @@ const onExportTable = async () => {
         );
       }
     } else if (viewMode === 'bestLaps') {
+        if (!hasData || bestLapsData.length === 0) {
+        return (
+          <Box sx={{ textAlign: 'center', py: 4 }}>
+            <Typography sx={{ fontFamily: TYPOGRAPHY.family.primary }}>
+              Нет данных для лучших кругов. Нажмите "Построить" после выбора гонщиков.
+            </Typography>
+          </Box>
+        );
+      }
       return (
         <BestLapsChart
           bestLapsData={bestLapsData}
@@ -412,7 +590,71 @@ const onExportTable = async () => {
           sessionType={sessionType}
         />
       );
-    } else {
+     } else if (viewMode === 'bestSectors') {
+  const dataSourceLabel = bestSectorsDataSource === 'race' ? 'RACE' :
+                          (sessionType === 'sprint' ? 'SPRINT QUALIFYING' : 'QUALIFYING');
+  return (
+    <>
+      <Box sx={{ mb: 2, textAlign: 'center' }}>
+        <Typography variant="h6" gutterBottom sx={{ fontFamily: TYPOGRAPHY.family.accent, fontWeight: 800, letterSpacing: '-0.02em', fontSize: '1.2rem', color: '#e10600', mb: 0.5 }}>
+          {getHeaderTitle()}
+        </Typography>
+        <Typography variant="subtitle1" sx={{ fontFamily: TYPOGRAPHY.family.primary, fontWeight: 600, fontSize: '0.85rem', color: '#333' }}>
+          BEST SECTORS - {bestSectorsSubMode === 'table' ? 'TABLE' : 'TRACK MAP'} ({dataSourceLabel})
+        </Typography>
+      </Box>
+      {bestSectorsSubMode === 'table' ? (
+        <BestSectorsTable
+          raceTitle={raceTitle}
+          year={year}
+          sessionType={bestSectorsDataSource === 'race' ? sessionType :
+                        (sessionType === 'sprint' ? 'sprint_qualifying' : 'qualifying')}
+        />
+      ) : (
+        <BestSectorsMap
+          raceTitle={raceTitle}
+          year={year}
+          sessionType={sessionType}
+          sectorData={sectorData}
+          selectedDrivers={selectedDrivers}
+          isLoading={sectorDataLoading}
+        />
+      )}
+    </>
+  );
+} else if (viewMode === 'allSectors') {
+  const dataSourceLabel = allSectorsDataSource === 'race' ? 'RACE' : 'QUALIFYING';
+  return (
+    <>
+      <Box sx={{ mb: 2, textAlign: 'center' }}>
+        <Typography variant="h6" gutterBottom sx={{ fontFamily: TYPOGRAPHY.family.accent, fontWeight: 800, letterSpacing: '-0.02em', fontSize: '1.2rem', color: '#e10600', mb: 0.5 }}>
+          {getHeaderTitle()}
+        </Typography>
+        <Typography variant="subtitle1" sx={{ fontFamily: TYPOGRAPHY.family.primary, fontWeight: 600, fontSize: '0.85rem', color: '#333' }}>
+          ALL SECTORS - {allSectorsSubMode === 'stats' ? 'STATS' : 'TRACK MAP'} ({dataSourceLabel})
+        </Typography>
+      </Box>
+      {allSectorsSubMode === 'stats' ? (
+        <BestSectorsStats
+          raceTitle={raceTitle}
+          year={year}
+          sessionType={sessionType}
+          selectedDrivers={selectedDrivers}
+          dataSource={allSectorsDataSource}
+        />
+      ) : (
+        <BestSectorsMap
+          raceTitle={raceTitle}
+          year={year}
+          sessionType={sessionType}
+          sectorData={sectorData}  // пока используем старые данные лучших секторов, позже заменим на медианные
+          selectedDrivers={selectedDrivers}
+          isLoading={sectorDataLoading}
+        />
+      )}
+    </>
+  );
+} else {
       return (
         <FastResultTable
           data={fastResultData}
@@ -442,32 +684,36 @@ const onExportTable = async () => {
         <Watermark opacity={0.12} />
 
         <Box sx={{ mb: 2, textAlign: 'center' }}>
-          <Typography
-            variant="h6"
-            gutterBottom
-            sx={{
-              fontFamily: TYPOGRAPHY.family.accent,
-              fontWeight: 800,
-              letterSpacing: '-0.02em',
-              fontSize: '1.2rem',
-              color: '#e10600',
-              mb: 0.5
-            }}
-          >
-            {getHeaderTitle()}
-          </Typography>
-          <Typography
-            variant="subtitle1"
-            sx={{
-              fontFamily: TYPOGRAPHY.family.primary,
-              fontWeight: 600,
-              fontSize: '0.85rem',
-              color: '#333'
-            }}
-          >
-            {getSubtitle()}
-          </Typography>
-        </Box>
+  {!(viewMode === 'pace' && paceSubMode === 'history') && viewMode !== 'bestSectors' && viewMode !== 'allSectors' && (
+    <>
+      <Typography
+        variant="h6"
+        gutterBottom
+        sx={{
+          fontFamily: TYPOGRAPHY.family.accent,
+          fontWeight: 800,
+          letterSpacing: '-0.02em',
+          fontSize: '1.2rem',
+          color: '#e10600',
+          mb: 0.5
+        }}
+      >
+        {getHeaderTitle()}
+      </Typography>
+      <Typography
+        variant="subtitle1"
+        sx={{
+          fontFamily: TYPOGRAPHY.family.primary,
+          fontWeight: 600,
+          fontSize: '0.85rem',
+          color: '#333'
+        }}
+      >
+        {getSubtitle()}
+      </Typography>
+    </>
+  )}
+</Box>
 
         {renderContent()}
       </Box>
@@ -475,10 +721,13 @@ const onExportTable = async () => {
       <Box sx={{ mt: 2, position: 'relative', display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 2 }}>
         <ViewToggle
           value={viewMode}
+          value={viewMode}
           onChange={setViewMode}
           options={[
             { value: 'pace', label: 'PACE' },
             { value: 'bestLaps', label: 'BEST LAPS' },
+            { value: 'bestSectors', label: 'BEST SECTORS' },
+            { value: 'allSectors', label: 'ALL SECTORS' }
           ]}
         />
 
@@ -493,9 +742,10 @@ const onExportTable = async () => {
                 { value: 'table', label: 'TABLE' },
                 { value: 'gap', label: 'GAPS' },
                 { value: 'boxplot', label: 'BOX PLOT' },
+                { value: 'history', label: 'HISTORY' },
               ]}
             />
-            <Box sx={{ display: 'flex', gap: 2 }}>
+            <Box sx={{display: 'flex', gap: 2 }}>
               <SwitchControl
                 checked={colorMode === 'column'}
                 onChange={(checked) => setColorMode(checked ? 'column' : 'row')}
@@ -521,6 +771,47 @@ const onExportTable = async () => {
             ]}
           />
         )}
+
+        {viewMode === 'bestSectors' && (
+  <>
+    <ViewToggle
+      value={bestSectorsSubMode}
+      onChange={(val) => setBestSectorsSubMode(val as 'table' | 'map')}
+      options={[
+        { value: 'table', label: 'TABLE' },
+        { value: 'map', label: 'MAP' },
+      ]}
+    />
+    <ViewToggle
+      value={bestSectorsDataSource}
+      onChange={(val) => setBestSectorsDataSource(val as 'race' | 'qualifying')}
+      options={[
+        { value: 'race', label: 'RACE' },
+        { value: 'qualifying', label: 'QUALIFYING' },
+      ]}
+    />
+  </>
+)}
+{viewMode === 'allSectors' && (
+  <>
+    <ViewToggle
+      value={allSectorsSubMode}
+      onChange={(val) => setAllSectorsSubMode(val as 'stats' | 'map')}
+      options={[
+        { value: 'stats', label: 'STATS' },
+        { value: 'map', label: 'MAP' },
+      ]}
+    />
+    <ViewToggle
+      value={allSectorsDataSource}
+      onChange={(val) => setAllSectorsDataSource(val as 'race' | 'qualifying')}
+      options={[
+        { value: 'race', label: 'RACE DATA' },
+        { value: 'qualifying', label: 'QUALIFYING DATA' },
+      ]}
+    />
+  </>
+)}
       </Box>
     </Box>
   );

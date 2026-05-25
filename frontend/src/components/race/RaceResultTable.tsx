@@ -251,19 +251,17 @@ const RaceResultTable: React.FC<RaceResultTableProps> = ({
 
 
                     {/* Эмблема */}
-<Box
-  component="img"
-  src={getDriverEmblem(driverCode)}
-  sx={{
-    height: 24,
-    width: 'auto',
-    objectFit: 'contain',
-    display: 'block',
-    my: 'auto',
-    margin: '0 auto',             // ← центрирование по горизонтали
-    alignSelf: 'center',
-  }}
-/>
+<Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+  <Box
+    component="img"
+    src={getDriverEmblem(driverCode)}
+    sx={{
+      height: 24,
+      width: 'auto',
+      objectFit: 'contain',
+    }}
+  />
+</Box>
 
                   {/* Круги */}
                   <Typography sx={{

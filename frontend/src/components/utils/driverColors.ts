@@ -11,9 +11,6 @@ export const defaultColors: { [key: string]: string } = {
   'BEA': '#000000', 'OCO': '#000000',
   'LAW': '#FFFFFF', 'LIN': '#FFFFFF',
   'PER': '#8B4513', 'BOT': '#8B4513',
-  'TSU': '#FFFFFF', 'YU': '#90EE90',
-  'MAG': '#000000', 'RIC': '#FFFFFF',
-  'SAR': '#2D9CDB', 'DOO': '#FF69B4',
 };
 
 // Цвета для 2024 года
@@ -68,6 +65,30 @@ export const colors2025: { [key: string]: string } = {
   'YU': '#90EE90',
 };
 
+export const driverCodeToFullName: Record<string, string> = {
+  'VER': 'Max VERSTAPPEN',
+  'HAM': 'Lewis HAMILTON',
+  'LEC': 'Charles LECLERC',
+  'ANT': 'Kimi ANTONELLI',
+  'RUS': 'George RUSSELL',
+  'NOR': 'Lando NORRIS',
+  'PIA': 'Oscar PIASTRI',
+  'STR': 'Lance STROLL',
+  'ALO': 'Fernando ALONSO',
+  'SAI': 'Carlos SAINZ',
+  'ALB': 'Alexander ALBON',
+  'GAS': 'Pierre GASLY',
+  'COL': 'Franco COLAPINTO',
+  'BOR': 'Gabriel BORTOLETO',
+  'HUL': 'Nico HULKENBERG',
+  'BEA': 'Oliver BEARMAN',
+  'OCO': 'Esteban OCON',
+  'LAW': 'Liam LAWSON',
+  'LIN': 'Arvid LINDBLAD',
+  'PER': 'Sergio PEREZ',
+  'BOT': 'Valtteri BOTTAS',
+};
+
 export const getDriverColor = (driver: string, year?: string, raceKey?: string): string => {
   if (!year) return defaultColors[driver] || '#8884d8';
 
@@ -80,6 +101,17 @@ export const getDriverColor = (driver: string, year?: string, raceKey?: string):
   }
 
   return defaultColors[driver] || '#8884d8';
+};
+
+export const getDriverCodesForYear = (year?: string): string[] => {
+  if (year === '2024') {
+    return Object.keys(colors2024);
+  }
+  if (year === '2025') {
+    return Object.keys(colors2025);
+  }
+  // По умолчанию (2026 и другие) используем defaultColors
+  return Object.keys(defaultColors);
 };
 
 export const getTextColor = (backgroundColor: string): string => {

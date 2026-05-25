@@ -90,7 +90,7 @@ const PaceChart: React.FC<PaceChartProps> = ({
     <>
       <ResponsiveContainer width="100%" height={600}>
         <ComposedChart data={data} margin={{ top: 20, right: 40, left: 30, bottom: 40 }}>
-          <CartesianGrid strokeDasharray="3 3" />
+          <CartesianGrid strokeDasharray="3 3" stroke="#666" strokeWidth={0.2}  />
           <XAxis
             dataKey="lap"
             label={{

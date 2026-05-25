@@ -43,11 +43,28 @@ import QualifyingTable from './components/qualifying/QualifyingTable';
 import RaceResultTable from './components/race/RaceResultTable';
 import FastResultTable from './components/race/FastResultTable';
 import StartingGrid from './components/qualifying/StartingGrid';
+import DriversChampionshipTable from './components/race/DriversChampionshipTable';
+import ConstructorsChampionshipTable from './components/race/ConstructorsChampionshipTable';
+import TotalChampionshipTable from './components/race/TotalChampionshipTable';
+import TotalChampionshipTableConstructors from './components/race/TotalChampionshipTableConstructors';
 import {
   getYears, getRaces, getSessions, loadRace, getCurrent,
   getDrivers, getPlotData, reloadData
 } from './services/api';
 import type { RaceInfo, SessionInfo, CurrentInfo } from './services/api';
+import {
+  getDriverCodesForYear,
+  driverCodeToFullName,
+  getDriverColor,
+} from './components/utils/driverColors';
+
+const TYPOGRAPHY = {
+  family: {
+    primary: "'Formula1-Regular_web_0'",
+    mono: "'Formula1-Bold_web_0', 'JetBrains Mono', monospace",
+    accent: "'Formula1-Bold_web_0', 'Titillium Web', sans-serif"
+  }
+};
 
 interface PlotData {
   laps: number[];
@@ -62,8 +79,6 @@ function App() {
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [selectedSession, setSelectedSession] = useState<string>('');
   const [currentInfo, setCurrentInfo] = useState<CurrentInfo | null>(null);
-  const [drivers, setDrivers] = useState<string[]>([]);
-  const [selectedDrivers, setSelectedDrivers] = useState<string[]>([]);
   const [chartData, setChartData] = useState<PlotData | null>(null);
   const [chartMode, setChartMode] = useState<'pace' | 'bestLaps'>('pace');
   const [loading, setLoading] = useState(false);
@@ -72,10 +87,17 @@ function App() {
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [qualifyingTableData, setQualifyingTableData] = useState<any[] | null>(null);
-  const [displayMode, setDisplayMode] = useState<'chart' | 'result'>('result'); // по умолчанию показываем результат
+  const [displayMode, setDisplayMode] = useState<'chart' | 'result' | 'fastResult' | 'championship'>('result');
 const [fastResultData, setFastResultData] = useState<any[] | null>(null);
 const [fastResultLoading, setFastResultLoading] = useState(false);
-const [qualifyingMode, setQualifyingMode] = useState<'table' | 'grid'>('table');
+const [qualifyingMode, setQualifyingMode] = useState<'table' | 'grid' | 'sectors'>('table');
+const [championshipData, setChampionshipData] = useState<any[] | null>(null);
+const [championshipLoading, setChampionshipLoading] = useState(false);
+const [championshipSubMode, setChampionshipSubMode] = useState<'drivers' | 'constructors' | 'total_dr' | 'total_const'>('drivers');
+const [constructorsData, setConstructorsData] = useState<any[] | null>(null);
+const [constructorsLoading, setConstructorsLoading] = useState(false);
+const [drivers, setDrivers] = useState<string[]>([]);   // теперь это массив кодов
+const [selectedDrivers, setSelectedDrivers] = useState<string[]>([]);
 
   // Состояния для диалога обновления
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
@@ -167,13 +189,15 @@ const [qualifyingMode, setQualifyingMode] = useState<'table' | 'grid'>('table');
         setCurrentInfo(result.current);
 
         if (selectedSession === 'race' || selectedSession === 'sprint') {
-          const driversList = await getDrivers();
-          const driverNames = driversList.map((d) => d.name);
-          setDrivers(driverNames);
-          setSelectedDrivers(driverNames.slice(0, 3));
-          const raceKey = encodeURIComponent(selectedRace);
-          const fastResultResponse = await fetch(`http://localhost:8000/api/fast-result/${raceKey}?year=${selectedYear}&session=${selectedSession}`);
-          const fastResultDataJson = await fastResultResponse.json();
+  // Получаем список кодов гонщиков для выбранного года
+  const driverCodes = getDriverCodesForYear(selectedYear);
+  setDrivers(driverCodes);
+  // По умолчанию выбираем первых трёх (или всех, как раньше)
+  setSelectedDrivers(driverCodes.slice(0, 3));
+
+  // Загружаем fast result (оставляем как есть)
+  const raceKey = encodeURIComponent(selectedRace);
+  const fastResultResponse = await fetch(`http://localhost:8000/api/fast-result/${raceKey}?year=${selectedYear}&session=${selectedSession}`);
           if (fastResultDataJson.status === 'success' && fastResultDataJson.data && fastResultDataJson.data.length > 0) {
             setFastResultData(fastResultDataJson.data);
           }
@@ -235,40 +259,57 @@ const handlePlotQualifying = async () => {
 };
 
   const handleUpdateData = async () => {
-    setUpdateDialogOpen(true);
-    setUpdateStatus('loading');
-    setUpdateResult(null);
+  if (!selectedYear || !selectedRace || !selectedSession) {
+    setError('Сначала выберите год, этап и сессию');
+    return;
+  }
+  setUpdateDialogOpen(true);
+  setUpdateStatus('loading');
+  setUpdateResult(null);
 
-    try {
-      const response = await fetch('http://localhost:8000/api/update-data', {
-        method: 'POST',
-      });
-      const data = await response.json();
+  try {
+    const response = await fetch('http://localhost:8000/api/update-selected', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        year: selectedYear,
+        race_folder: selectedRace,
+        session_type: selectedSession
+      })
+    });
+    const data = await response.json();
+    if (response.ok && data.status === 'success') {
+      setUpdateStatus('success');
+      setUpdateResult(data);
 
-      if (response.ok && data.status === 'success') {
-        setUpdateStatus('success');
-        setUpdateResult(data);
+      // ✅ Убираем автоматическую перезагрузку (она вызывает ошибку)
+      // await handleReload();
 
-        // После успешного обновления перезагружаем текущие данные
-        if (currentInfo) {
-          try {
-            await reloadData();
-            const driversList = await getDrivers();
-            setDrivers(driversList.map((d) => d.name));
-            setChartData(null);
-          } catch (err) {
-            console.error('Ошибка перезагрузки данных:', err);
-          }
-        }
-      } else {
-        setUpdateStatus('error');
-        setUpdateResult(data);
-      }
-    } catch (err) {
+      // ✅ Показываем уведомление о необходимости обновления
+      const notification = document.createElement('div');
+      notification.textContent = '✅ Данные успешно преобразованы. Нажмите "Обновить данные" для загрузки.';
+      notification.style.cssText = `
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        background: #4caf50;
+        color: white;
+        padding: 12px 24px;
+        border-radius: 4px;
+        z-index: 9999;
+        animation: fadeOut 5s forwards;
+      `;
+      document.body.appendChild(notification);
+      setTimeout(() => notification.remove(), 5000);
+    } else {
       setUpdateStatus('error');
-      setUpdateResult({ message: 'Ошибка соединения с сервером', error: String(err) });
+      setUpdateResult(data);
     }
-  };
+  } catch (err) {
+    setUpdateStatus('error');
+    setUpdateResult({ message: 'Ошибка соединения с сервером', error: String(err) });
+  }
+};
 
   const handleReload = async () => {
     if (!currentInfo) return;
@@ -305,20 +346,28 @@ const handlePlotQualifying = async () => {
   };
 
   const handlePlot = async () => {
-    if (selectedDrivers.length === 0) {
-      setError('Выберите хотя бы одного гонщика');
-      return;
-    }
-    setLoading(true);
-    try {
-      const data = await getPlotData(selectedDrivers);
-      setChartData(data);
-    } catch (err) {
-      setError('Ошибка загрузки данных для графика');
-    } finally {
-      setLoading(false);
-    }
-  };
+  if (selectedDrivers.length === 0) {
+    console.warn('Гонщики не выбраны');
+  }
+  setLoading(true);
+  try {
+    const data = await getPlotData(selectedDrivers); // ← передаём коды (HAM, VER...)
+    setChartData(data);
+  } catch (err) {
+    setError('Ошибка загрузки данных для графика');
+  } finally {
+    setLoading(false);
+  }
+};
+
+  const getChampionshipSubtitle = () => {
+  switch (championshipSubMode) {
+    case 'drivers': return 'DRIVERS CHAMPIONSHIP';
+    case 'constructors': return 'CONSTRUCTORS CHAMPIONSHIP';
+    case 'total': return 'TOTAL CHAMPIONSHIP';
+    default: return '';
+  }
+};
 
 const handleFastResult = async () => {
   if (!selectedYear || !selectedRace || !selectedSession) {
@@ -364,6 +413,59 @@ const handleFastResult = async () => {
     setFastResultLoading(false);
   }
 };
+
+const loadConstructorsData = async () => {
+  if (!selectedYear || !selectedRace || !selectedSession) return;
+
+  setConstructorsLoading(true);
+  try {
+    const raceKey = encodeURIComponent(selectedRace);
+    const response = await fetch(
+      `http://localhost:8000/api/constructors-championship/${raceKey}?year=${selectedYear}&session=${selectedSession}`
+    );
+    const data = await response.json();
+    if (data.status === 'success') {
+      setConstructorsData(data.data);
+    } else {
+      setConstructorsData(null);
+    }
+  } catch (err) {
+    console.error('Ошибка загрузки чемпионата конструкторов:', err);
+    setConstructorsData(null);
+  } finally {
+    setConstructorsLoading(false);
+  }
+};
+
+const loadChampionshipData = async () => {
+  if (!selectedYear || !selectedRace || !selectedSession) return;
+
+  setChampionshipLoading(true);
+  try {
+    const raceKey = encodeURIComponent(selectedRace);
+    const response = await fetch(
+      `http://localhost:8000/api/drivers-championship/${raceKey}?year=${selectedYear}&session=${selectedSession}`
+    );
+    const data = await response.json();
+    if (data.status === 'success') {
+      setChampionshipData(data.data);
+    } else {
+      setChampionshipData(null);
+    }
+  } catch (err) {
+    console.error('Ошибка загрузки чемпионата:', err);
+    setChampionshipData(null);
+  } finally {
+    setChampionshipLoading(false);
+  }
+};
+
+useEffect(() => {
+  if (displayMode === 'championship' && (selectedSession === 'race' || selectedSession === 'sprint')) {
+    loadChampionshipData();
+    loadConstructorsData();
+  }
+}, [displayMode, selectedSession, selectedYear, selectedRace]);
 
   const UpdateDialog = () => (
   <Dialog open={updateDialogOpen} onClose={() => setUpdateDialogOpen(false)} maxWidth="sm" fullWidth>
@@ -552,20 +654,20 @@ const handleFastResult = async () => {
 
       {/* Гонщики (только для гонки/спринта) */}
       {(selectedSession === 'race' || selectedSession === 'sprint') && drivers.length > 0 && (
-        <>
-          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-            Гонщики
-          </Typography>
-          <DriverSelector
-            drivers={drivers}
-            selectedDrivers={selectedDrivers}
-            onSelect={setSelectedDrivers}
-            year={selectedYear}
-            raceKey={selectedRace}
-          />
-          <Divider sx={{ my: 2 }} />
-        </>
-      )}
+  <>
+    <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+      Гонщики
+    </Typography>
+    <DriverSelector
+      drivers={drivers}          // теперь массив кодов
+      selectedDrivers={selectedDrivers}
+      onSelect={setSelectedDrivers}
+      year={selectedYear}
+      raceKey={selectedRace}
+    />
+    <Divider sx={{ my: 2 }} />
+  </>
+)}
 
       {/* Кнопки управления для гонки/спринта */}
       {(selectedSession === 'race' || selectedSession === 'sprint') && (
@@ -600,6 +702,7 @@ const handleFastResult = async () => {
               <ToggleButton value="chart">Графики</ToggleButton>
               <ToggleButton value="result">Результат</ToggleButton>
               <ToggleButton value="fastResult">Быстрый результат</ToggleButton>
+              <ToggleButton value="championship">Чемпионат</ToggleButton>
             </ToggleButtonGroup>
 
 
@@ -634,7 +737,7 @@ const handleFastResult = async () => {
               <Button
                 variant="contained"
                 onClick={handlePlot}
-                disabled={loading || drivers.length === 0}
+                disabled={loading}
                 sx={{ px: 4 }}
               >
                 {loading ? <CircularProgress size={24} /> : 'Построить'}
@@ -732,6 +835,95 @@ const handleFastResult = async () => {
         sessionType={selectedSession}
       />
     )}
+
+    {displayMode === 'championship' && (selectedSession === 'race' || selectedSession === 'sprint') && (
+  <Box>
+    {/* Переключатель подрежимов */}
+    <Box sx={{ mb: 2, display: 'flex', justifyContent: 'center' }}>
+      <ToggleButtonGroup
+        value={championshipSubMode}
+        exclusive
+        onChange={(_, val) => val && setChampionshipSubMode(val)}
+        size="small"
+        sx={{
+          bgcolor: '#f5f5f5',
+          borderRadius: 1.5,
+          border: '1px solid #e0e0e0',
+          '& .MuiToggleButton-root': {
+            fontSize: '0.7rem',
+            fontWeight: 600,
+            letterSpacing: '0.3px',
+            px: 1.5,
+            py: 0.5,
+            color: '#888',
+            border: 'none',
+            textTransform: 'none',
+            fontFamily: TYPOGRAPHY.family.primary,
+            '&.Mui-selected': {
+              bgcolor: '#1a1a1a',
+              color: '#ffffff',
+            }
+          }
+        }}
+      >
+        <ToggleButton value="drivers">DRIVERS</ToggleButton>
+  <ToggleButton value="constructors">CONSTRUCTORS</ToggleButton>
+  <ToggleButton value="total_dr">TOTAL_DR</ToggleButton>
+  <ToggleButton value="total_const">TOTAL_CONST</ToggleButton>
+      </ToggleButtonGroup>
+    </Box>
+
+    {/* Отображение выбранного компонента */}
+    {championshipSubMode === 'drivers' && (
+      <DriversChampionshipTable
+        data={championshipData}
+        sessionType={selectedSession}
+        title={`${currentInfo?.name || ''} - DRIVERS CHAMPIONSHIP`}
+        year={selectedYear}
+        loading={championshipLoading}
+        onRefresh={loadChampionshipData}
+      />
+    )}
+
+    {championshipSubMode === 'constructors' && (
+  <ConstructorsChampionshipTable
+    data={constructorsData}
+    sessionType={selectedSession}
+    title={`${currentInfo?.name || ''} - CONSTRUCTORS CHAMPIONSHIP`}
+    year={selectedYear}
+    loading={constructorsLoading}
+    onRefresh={loadConstructorsData}
+  />
+)}
+
+    {championshipSubMode === 'total_dr' && (
+  <TotalChampionshipTable
+    driversData={championshipData}
+    constructorsData={constructorsData}
+    sessionType={selectedSession}
+    title={currentInfo?.name || ''}
+    year={selectedYear}
+    driversLoading={championshipLoading}
+    constructorsLoading={constructorsLoading}
+    onRefresh={() => {
+      loadChampionshipData();
+      loadConstructorsData();
+    }}
+  />
+)}
+
+{championshipSubMode === 'total_const' && (
+  <TotalChampionshipTableConstructors
+    data={constructorsData}
+    sessionType={selectedSession}
+    title={currentInfo?.name || ''}
+    year={selectedYear}
+    loading={constructorsLoading}
+    onRefresh={loadConstructorsData}
+  />
+)}
+  </Box>
+)}
 
     {/* Отображение таблицы квалификации */}
     {qualifyingTableData && (selectedSession === 'qualifying' || selectedSession === 'sprint_qualifying') && (

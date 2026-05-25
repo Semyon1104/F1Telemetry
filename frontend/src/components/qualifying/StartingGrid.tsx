@@ -281,7 +281,18 @@ const StartingGrid: React.FC<StartingGridProps> = ({
                     onError={(e) => {
                       (e.target as HTMLImageElement).style.display = 'none';
                     }}
-                  />
+                  />{/* Затемнение */}
+        <Box sx={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          width: '30%',
+          height: '100%',
+          background: 'linear-gradient(90deg, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0.2) 50%, rgba(0,0,0,0) 100%)',
+          zIndex: 1
+        }} />
+
+
 
                   <Typography
                     sx={{
@@ -383,6 +394,16 @@ const StartingGrid: React.FC<StartingGridProps> = ({
                       (e.target as HTMLImageElement).style.display = 'none';
                     }}
                   />
+
+                  <Box sx={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          width: '30%',
+          height: '100%',
+          background: 'linear-gradient(90deg, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0.2) 50%, rgba(0,0,0,0) 100%)',
+          zIndex: 1
+        }} />
 
                   <Typography
                     sx={{

@@ -89,7 +89,7 @@ const GapChart: React.FC<GapChartProps> = ({
   const [startingPositions, setStartingPositions] = useState<StartingPosition[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [medianLapTime, setMedianLapTime] = useState<number>(90);
+  const [medianLapTime, setMedianLapTime] = useState<number>(75);
 
   // Загрузка стартовых позиций из квалификации
   useEffect(() => {
@@ -355,7 +355,7 @@ const GapChart: React.FC<GapChartProps> = ({
         <Box sx={{ flex: 1, height: chartHeight }}>
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={chartData} margin={{ top: 20, right: 40, left: 0, bottom: 40 }}>
-              <CartesianGrid strokeDasharray="3 3" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#666" strokeWidth={0.2}/>
               <XAxis
                 dataKey="lap"
                 label={{ value: 'LAP NUMBER', position: 'insideBottom', offset: -15, fontSize: 12, fontFamily: CHART_FONT_FAMILY, fontWeight: 600 }}
