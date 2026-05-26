@@ -414,7 +414,7 @@ const getHeaderTitle = () => {
   const sessionName = sessionType === 'sprint' ? 'SPRINT' : 'RACE';
   // Очищаем title от лишних слов
   let cleanTitle = title || '';
-  cleanTitle = cleanTitle.replace(/ - (Спринт|Гонка)$/, '');
+  cleanTitle = cleanTitle.replace(/ - (sprint|race)$/, '');
   return `${cleanTitle} ${sessionName} RESULT`.trim();
 };
 

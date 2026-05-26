@@ -639,10 +639,10 @@ useEffect(() => {
                 py: 0.5,
               }}
             >
-              {session.name === "Гонка" ? "🏁 Гонка" :
-               session.name === "Квалификация" ? "🏎️ Квалификация" :
-               session.name === "Спринт" ? "⚡ Спринт" :
-               session.name === "Спринт-квалификация" ? "🏎️ Спринт-квалификация" :
+              {session.name === "Гонка" ? "Гонка" :
+               session.name === "Квалификация" ? "Квалификация" :
+               session.name === "Спринт" ? "Спринт" :
+               session.name === "Спринт-квалификация" ? "Спринт-квалификация" :
                session.name}
             </ToggleButton>
           ))}
@@ -930,13 +930,13 @@ useEffect(() => {
   qualifyingMode === 'table' ? (
     <QualifyingTable
       data={qualifyingTableData}
-      title={currentInfo?.name.replace(/ - (Квалификация)$/, '') + ' QUALIFICATION' || 'Qualification'}
+      title={currentInfo?.name.replace(/ - (qualifying|sprint_qualifying)$/, '') + ' QUALIFICATION' || 'Qualification'}
       year={selectedYear}
     />
   ) : (
     <StartingGrid
       data={qualifyingTableData}
-      title={currentInfo?.name.replace(/ - (Квалификация|Спринт-квалификация)$/, '')  || 'Qualification'}
+      title={currentInfo?.name.replace(/ - (qualifying|sprint_qualifying)$/, '')  || 'Qualification'}
       year={selectedYear}
       circuitName={currentInfo?.name}
     />

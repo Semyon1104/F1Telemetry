@@ -283,7 +283,7 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
               fontFamily: TYPOGRAPHY.family.accent
             }}
           >
-            {title}
+            {title.replace(/ - (sprint_qualifying|qualifying)$/, '')}
           </Typography>
           <Typography sx={{
             color: '#666',

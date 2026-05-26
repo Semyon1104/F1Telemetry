@@ -145,3 +145,64 @@ export const driverPhotosChamp: { [key: string]: string } = {
 export const getDriverPhotoChamp = (driverCode: string): string => {
   return driverPhotosChamp[driverCode] || '/photos/default.png';
 };
+
+export const driverPhotosPersonal: { [key: string]: string } = {
+  'NOR': '/images/lando.jpg',
+  'PIA': '/images/oscar.jpg',
+  'VER': '/images/max.jpg',
+  'HAD': '/images/isaak.jpg',
+  'HAM': '/images/lewis.jpg',
+  'LEC': '/images/charles.jpg',
+  'RUS': '/images/george.jpg',
+  'ANT': '/images/kimi.jpg',
+  'ALO': '/images/fernando.jpg',
+  'STR': '/images/lance.jpg',
+  'GAS': '/images/pierre.jpg',
+  'COL': '/images/franco.jpg',
+  'BOT': '/images/valtteri.jpg',
+  'PER': '/images/sergio.jpg',
+  'BEA': '/images/oliver.jpg',
+  'OCO': '/images/esteban.jpg',
+  'LAW': '/images/liam.jpg',
+  'LIN': '/images/arvid.jpg',
+  'ALB': '/images/alex.jpg',
+  'SAI': '/images/carlos.jpg',
+  'HUL': '/images/nico.jpg',
+  'BOR': '/images/gabriel.jpg',
+};
+
+export const getDriverPhotoPersonal = (driverCode: string): string => {
+  return driverPhotosPersonal[driverCode] || '/images/default.png';
+};
+
+export const Flags: { [key: string]: string } = {
+  'AUS': '/flags/aus.jpg',
+  'CHN': '/flags/chn.jpg',
+  'JPN': '/flags/jpn.jpg',
+  'USA': '/flags/usa.jpg',
+  'CAN': '/flags/can.jpg',
+  'MCO': '/flags/mco.jpg',
+  'ESP': '/flags/esp.jpg',
+  'AUT': '/flags/aut.jpg',
+  'GBR': '/flags/gbr.jpg',
+  'BEL': '/flags/bel.jpg',
+  'HUN': '/flags/hun.jpg',
+  'NLD': '/flags/nld.jpg',
+  'ITA': '/flags/ita.jpg',
+  'ESP': '/flags/esp.jpg',
+  'AZE': '/flags/aze.jpg',
+  'SGP': '/flags/sgp.jpg',
+  'USA': '/flags/usa.jpg',
+  'MEX': '/flags/mex.jpg',
+  'BRA': '/flags/bra.jpg',
+  'USA': '/flags/usa.jpg',
+  'QAT': '/flags/qat.jpg',
+  'UAE': '/flags/uae.jpg',
+  'BHR': '/flags/bhr.jpg',
+  'SAU': '/flags/sau.jpg',
+};
+
+export const getFlags = (driverCode: string): string => {
+  return Flags[driverCode] || '/flags/default.png';
+};
+

@@ -1,5 +1,5 @@
 // src/components/race/DriversChampionshipTable.tsx
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Box,
   Paper,
@@ -12,11 +12,14 @@ import {
   Typography,
   CircularProgress,
   Button,
+  Dialog,
+  DialogContent,
 } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import Watermark from '../common/Watermark';
 import DownloadIcon from '@mui/icons-material/Download';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
+import PersonalChampionshipTable from './PersonalChampionshipTable';
 import html2canvas from 'html2canvas';
 
 const TYPOGRAPHY = {
@@ -135,6 +138,19 @@ const DriversChampionshipTable: React.FC<DriversChampionshipTableProps> = ({
 }) => {
   const tableRef = React.useRef<HTMLDivElement>(null);
   const exportTableRef = React.useRef<HTMLDivElement>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+const [selectedDriver, setSelectedDriver] = useState<{
+  name: string;
+  code: string;
+  total: string;
+  positions: string[];
+  pos: string;
+} | null>(null);
+
+const handleDriverClick = (driverName: string, driverCode: string, total: string, positions: string[], pos: string) => {
+  setSelectedDriver({ name: driverName, code: driverCode, total, positions, pos });
+  setDialogOpen(true);
+};
 
   const onExportTable = async () => {
   if (!exportTableRef.current) return;
@@ -337,7 +353,7 @@ const DriversChampionshipTable: React.FC<DriversChampionshipTableProps> = ({
                           {row.Pos}
                         </Box>
                       </TableCell>
-                      <TableCell sx={{ border: 'none', p: 0.5 }}>
+                     <TableCell sx={{ border: 'none', p: 0.5, cursor: 'pointer' }} onClick={() => handleDriverClick(row.Driver, driverCode, row.Total, rounds.map(round => row[`${round}_Pos`] || ''), (idx+1).toString())}>
                         <Box sx={{
                           ...cardStyle,
                           backgroundColor: bgColor,
@@ -413,6 +429,27 @@ const DriversChampionshipTable: React.FC<DriversChampionshipTableProps> = ({
           </Box>
         </Paper>
       </div>
+      <Dialog
+  open={dialogOpen}
+  onClose={() => setDialogOpen(false)}
+  maxWidth="md"          // или "sm" для ещё меньшей ширины
+  fullWidth
+  PaperProps={{ sx: { height: 'auto', maxHeight: '80vh', bgcolor: 'black' } }}
+>
+  <DialogContent sx={{ p: 1.5, height: '100%'}}>
+    {selectedDriver && (
+      <PersonalChampionshipTable
+        driverName={selectedDriver.name}
+        driverCode={selectedDriver.code}
+        total={selectedDriver.total}
+        rounds={rounds}
+        positions={selectedDriver.positions}
+        year={year}
+        championshipPosition={selectedDriver.pos}
+      />
+    )}
+  </DialogContent>
+</Dialog>
     </Box>
   );
 };

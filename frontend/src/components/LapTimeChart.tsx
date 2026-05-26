@@ -432,7 +432,7 @@ const onExportHistory = async () => {
   const getHeaderTitle = () => {
     const sessionName = sessionType === 'sprint' ? 'SPRINT' : 'RACE';
     let cleanTitle = raceTitle || '';
-    cleanTitle = cleanTitle.replace(/ - (Спринт|Гонка)$/, '');
+    cleanTitle = cleanTitle.replace(/ - (sprint|race)$/, '');
     return `${cleanTitle} ${sessionName}`.trim();
   };
 

@@ -125,7 +125,7 @@ const TotalChampionshipTableConstructors: React.FC<TotalChampionshipTableConstru
 
   const getHeaderTitle = () => {
     let cleanTitle = title || '';
-    cleanTitle = cleanTitle.replace(/ - (Спринт|Гонка)$/, '');
+    cleanTitle = cleanTitle.replace(/ - (sprint|race)$/, '');
     return `${cleanTitle} TOTAL CONSTRUCTORS CHAMPIONSHIP`.trim();
   };
 
