@@ -113,8 +113,14 @@ def process_all_best_sector_files(data_dir: Path, year_filter=None, race_filter=
         folders_to_check = ['qualifying']
     elif session_filter == 'sprint_qualifying':
         folders_to_check = ['sprint qualifying']
+    elif session_filter == 'practice_1':
+        folders_to_check = ['practice_1']  # практики используют ту же логику, что и гонка
+    elif session_filter == 'practice_2':
+        folders_to_check = ['practice_2']
+    elif session_filter == 'practice_3':
+        folders_to_check = ['practice_3']
     else:
-        folders_to_check = ['race', 'sprint', 'qualifying', 'sprint qualifying']
+        folders_to_check = ['race', 'sprint', 'qualifying', 'sprint qualifying', 'practice_1', 'practice_2', 'practice_3']
 
     processed = 0
     skipped = 0
@@ -169,7 +175,7 @@ def main():
     parser = argparse.ArgumentParser(description='Парсинг лучших секторов F1')
     parser.add_argument('--year', help='Год (например 2025)')
     parser.add_argument('--race', help='Имя папки этапа (например "24. Абу-Даби (Яс Марина)")')
-    parser.add_argument('--session', help='Тип сессии (race/sprint/qualifying/sprint_qualifying)')
+    parser.add_argument('--session', help='Тип сессии (race/sprint/qualifying/sprint_qualifying/practice_1/practice_2/practice_3)')
     parser.add_argument('--all', action='store_true', help='Обработать все данные')
     args = parser.parse_args()
 

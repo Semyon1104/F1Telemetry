@@ -46,8 +46,11 @@ interface RaceResultData {
   No: string;
   Driver: string;
   Laps: string;
-  'Time/Gap': string;
-  Pts: string;
+  Time?: string;
+  Gap?: string;
+  Int?: string;
+  Pts?: string;
+  [key: string]: string | undefined;
 }
 
 interface RaceResultTableProps {
@@ -78,6 +81,26 @@ const getDriverCode = (driverName: string): string => {
   return lastName.slice(0, 3).toUpperCase();
 };
 
+// Функция для форматирования названия сессии
+const getSessionDisplayName = (sessionType?: string): string => {
+  switch (sessionType) {
+    case 'sprint': return 'SPRINT';
+    case 'race': return 'RACE';
+    case 'practice_1': return 'PRACTICE 1';
+    case 'practice_2': return 'PRACTICE 2';
+    case 'practice_3': return 'PRACTICE 3';
+    case 'qualifying': return 'QUALIFYING';
+    case 'sprint_qualifying': return 'SPRINT QUALIFYING';
+    default: return sessionType?.toUpperCase() || 'RACE';
+  }
+};
+
+// Функция для очистки названия гонки от суффиксов
+const getCleanRaceTitle = (raceTitle?: string): string => {
+  if (!raceTitle) return '';
+  return raceTitle.replace(/ - (sprint|race|practice_[123]|qualifying)$/, '');
+};
+
 const RaceResultTable: React.FC<RaceResultTableProps> = ({
   raceTitle,
   year,
@@ -85,6 +108,7 @@ const RaceResultTable: React.FC<RaceResultTableProps> = ({
 }) => {
   const [raceResultData, setRaceResultData] = useState<RaceResultData[]>([]);
   const [loading, setLoading] = useState(false);
+  const [hasPoints, setHasPoints] = useState(true);
   const tableRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -99,6 +123,11 @@ const RaceResultTable: React.FC<RaceResultTableProps> = ({
           const data = await response.json();
           if (data.status === 'success') {
             setRaceResultData(data.data);
+            // Проверяем, есть ли колонка Pts с непустыми значениями
+            const hasPointsColumn = data.data.some((row: any) =>
+              row.Pts !== undefined && row.Pts !== null && row.Pts !== ''
+            );
+            setHasPoints(hasPointsColumn);
           }
         } catch (err) {
           console.error('Ошибка загрузки результатов гонки:', err);
@@ -112,9 +141,23 @@ const RaceResultTable: React.FC<RaceResultTableProps> = ({
 
   const onExport = () => handleExportPNG(tableRef, 'race-result', undefined, 'Результаты гонки');
 
+  // Определяем количество колонок для grid
+  const getGridTemplateColumns = () => {
+    const baseColumns = ['60px', '80px', '250px', '1fr', '80px', '200px', '80px', '80px'];
+    if (hasPoints) {
+      baseColumns.push('60px');
+    }
+    return baseColumns.join(' ');
+  };
+
+  // Формируем заголовок таблицы
+  const cleanTitle = getCleanRaceTitle(raceTitle);
+  const sessionDisplayName = getSessionDisplayName(sessionType);
+  const tableTitle = cleanTitle ? `${cleanTitle} ${sessionDisplayName}` : sessionDisplayName;
+
   return (
     <Box>
-    <Box sx={{ mb: 2.5, display: 'flex', justifyContent: 'flex-end' }}>
+      <Box sx={{ mb: 2.5, display: 'flex', justifyContent: 'flex-end' }}>
         <Button
           variant="outlined"
           startIcon={<DownloadIcon />}
@@ -156,8 +199,17 @@ const RaceResultTable: React.FC<RaceResultTableProps> = ({
       >
         <Watermark opacity={0.04} color="#000" />
 
-        <Typography variant="h6" gutterBottom sx={{ mb: 2, textAlign: 'center', color: 'black', fontSize: '1rem', fontWeight: 800, letterSpacing: '-0.02em', textTransform: 'uppercase', fontFamily: 'Formula1-Bold_web_0' }}>
-          RESULTS OF {sessionType === 'sprint' ? 'SPRINT' : 'RACE'}
+        <Typography variant="h6" gutterBottom sx={{
+          mb: 2,
+          textAlign: 'center',
+          color: 'black',
+          fontSize: '1.1rem',
+          fontWeight: 800,
+          letterSpacing: '-0.02em',
+          textTransform: 'uppercase',
+          fontFamily: 'Formula1-Bold_web_0'
+        }}>
+          {tableTitle}
         </Typography>
 
         {loading ? (
@@ -166,20 +218,22 @@ const RaceResultTable: React.FC<RaceResultTableProps> = ({
           <Typography sx={{ textAlign: 'center', py: 4 }}>Нет данных о результатах</Typography>
         ) : (
           <Box sx={{ bgcolor: '#ffffff', borderRadius: 1, overflow: 'hidden', border: '1px solid #ececec' }}>
-            {/* Заголовки - 6 колонок */}
-            <Box sx={{ display: 'grid', gridTemplateColumns: '60px 80px 250px 1fr 80px 200px 80px 80px 60px', bgcolor: '#fafafa', borderBottom: '1px solid #ececec', px: 1, py: 0.5 }}>
+            {/* Заголовки */}
+            <Box sx={{ display: 'grid', gridTemplateColumns: getGridTemplateColumns(), bgcolor: '#fafafa', borderBottom: '1px solid #ececec', px: 1, py: 0.5 }}>
               <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, color: 'black', textAlign: 'center' }}>POS</Typography>
               <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, color: 'black', textAlign: 'center' }}>No</Typography>
               <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, color: 'black' }}>DRIVER</Typography>
-              <Typography></Typography>
+              <Typography sx={{ textAlign: 'center' }}></Typography>
               <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, color: 'black', textAlign: 'center' }}>LAPS</Typography>
               <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, color: 'black', textAlign: 'center' }}>TIME</Typography>
               <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, color: 'black', textAlign: 'center' }}>GAP</Typography>
-               <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, color: 'black', textAlign: 'center' }}>INT</Typography>
-              <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, color: 'black', textAlign: 'center' }}>POINTS</Typography>
+              <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, color: 'black', textAlign: 'center' }}>INT</Typography>
+              {hasPoints && (
+                <Typography sx={{ fontSize: TYPOGRAPHY.size.header, fontWeight: TYPOGRAPHY.weight.header, fontFamily: TYPOGRAPHY.family.primary, color: 'black', textAlign: 'center' }}>POINTS</Typography>
+              )}
             </Box>
 
-            {/* Строки данных - 6 колонок */}
+            {/* Строки данных */}
             {raceResultData.map((row, idx) => {
               const driverName = row.Driver || 'Unknown';
               const driverCode = getDriverCode(driverName);
@@ -190,145 +244,150 @@ const RaceResultTable: React.FC<RaceResultTableProps> = ({
               const timeValue = row.Time || '';
               const isDnf = isDnfStatus(timeValue);
               const rowBgColor = isDnf
-                ? '#9e56bf'  // сиреневый цвет для DNF/DNS/DSC
+                ? '#9e56bf'
                 : `linear-gradient(90deg, ${bgColor}cc 0%, ${bgColor} 60%, ${bgColor} 60%, ${bgColor}ff 100%)`;
 
               return (
                 <Box key={idx} sx={{
                   display: 'grid',
-                  gridTemplateColumns: '60px 80px 250px 1fr 80px 200px 80px 80px 60px',
+                  gridTemplateColumns: getGridTemplateColumns(),
                   alignItems: 'center',
                   px: 2,
-      py: 0.6,
-      borderBottom: '1px solid black',
+                  py: 0.6,
+                  borderBottom: '1px solid black',
                   background: rowBgColor,
                 }}>
-                   {/* Позиция */}
-  <Typography sx={{
-  fontSize: '1rem',
-  fontWeight: TYPOGRAPHY.weight.number,
-  fontFamily: TYPOGRAPHY.family.mono,
-  letterSpacing: TYPOGRAPHY.letterSpacing.number,
-  color: '#fff',
-  bgcolor: '#c62828',
-  mx: -2,
-  my: -0.6,
-  py: 0.6,
-  px: 2,
-  height: '24px',
-  width: 'calc(100% - 20px)',  // ← фон на 8px короче справа
-}}>
-  {isDnf ? '-' : (row.Pos || '-')}
-</Typography>
+                  {/* Позиция */}
+                  <Typography sx={{
+                    fontSize: '1rem',
+                    fontWeight: TYPOGRAPHY.weight.number,
+                    fontFamily: TYPOGRAPHY.family.mono,
+                    letterSpacing: TYPOGRAPHY.letterSpacing.number,
+                    color: '#fff',
+                    bgcolor: '#c62828',
+                    mx: -2,
+                    my: -0.6,
+                    py: 0.6,
+                    px: 2,
+                    height: '24px',
+                    width: 'calc(100% - 20px)',
+                  }}>
+                    {isDnf ? '-' : (row.Pos || '-')}
+                  </Typography>
 
                   {/* Номер */}
-      <Typography sx={{
-  fontSize: '1.7rem',      // ← увеличенный шрифт
-  fontWeight: TYPOGRAPHY.weight.number,
-  fontFamily: TYPOGRAPHY.family.mono,
-  color: textColor,
-  lineHeight: 0,            // ← уменьшаем межстрочный интервал
-  py: 0,                    // ← убираем вертикальные отступы
-
-}}>
-  {row.No}
-</Typography>
+                  <Typography sx={{
+                    fontSize: '1.7rem',
+                    fontWeight: TYPOGRAPHY.weight.number,
+                    fontFamily: TYPOGRAPHY.family.mono,
+                    color: textColor,
+                    lineHeight: 0,
+                    py: 0,
+                    textAlign: 'center',
+                  }}>
+                    {row.No}
+                  </Typography>
 
                   {/* Гонщик */}
-<Typography sx={{
-  fontSize: '1.2rem',
-  fontWeight: TYPOGRAPHY.weight.driver,
-  fontFamily: TYPOGRAPHY.family.primary,
-  letterSpacing: TYPOGRAPHY.letterSpacing.driver,
-  color: textColor,
-  lineHeight: 1,
-  py: 0,
-  whiteSpace: 'nowrap',
-  textAlign: 'left',
-}}>
-  {row.Driver}
-</Typography>
+                  <Typography sx={{
+                    fontSize: '1.2rem',
+                    fontWeight: TYPOGRAPHY.weight.driver,
+                    fontFamily: TYPOGRAPHY.family.primary,
+                    letterSpacing: TYPOGRAPHY.letterSpacing.driver,
+                    color: textColor,
+                    lineHeight: 1,
+                    py: 0,
+                    whiteSpace: 'nowrap',
+                    textAlign: 'left',
+                  }}>
+                    {row.Driver}
+                  </Typography>
 
-
-                    {/* Эмблема */}
-<Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-  <Box
-    component="img"
-    src={getDriverEmblem(driverCode)}
-    sx={{
-      height: 24,
-      width: 'auto',
-      objectFit: 'contain',
+                  {/* Эмблема */}
+                  <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+                    <Box
+                      component="img"
+                      src={getDriverEmblem(driverCode)}
+                      sx={{
+                        height: 24,
+                        width: 'auto',
+                        objectFit: 'contain',
+                      }}
+    onError={(e) => {
+      // Скрываем эмблему при ошибке загрузки
+      (e.target as HTMLImageElement).style.display = 'none';
     }}
   />
 </Box>
 
                   {/* Круги */}
                   <Typography sx={{
-  fontSize: '1.1rem',
-  fontWeight: TYPOGRAPHY.weight.time,
-  fontFamily: TYPOGRAPHY.family.mono,
-  letterSpacing: TYPOGRAPHY.letterSpacing.time,
+                    fontSize: '1.1rem',
+                    fontWeight: TYPOGRAPHY.weight.time,
+                    fontFamily: TYPOGRAPHY.family.mono,
+                    letterSpacing: TYPOGRAPHY.letterSpacing.time,
                     color: textColor,
                     lineHeight: 0,
-  py: 0,
-      textAlign: 'center',   // ← добавить
-}}>
+                    py: 0,
+                    textAlign: 'center',
+                  }}>
                     {row.Laps || '-'}
                   </Typography>
 
-                   {/* Время */}
-                    <Typography sx={{
-                      fontSize: '1.1rem',
-                      fontWeight: TYPOGRAPHY.weight.gap,
-                      fontFamily: TYPOGRAPHY.family.mono,
-                      color: textColor,
-                      lineHeight: 0,
-  py: 0,
-                      textAlign: 'center',
-                    }}>
-                      {row.Time || '-'}
-                    </Typography>
-
-                  {/* До лидера */}
-                    <Typography sx={{
-                      fontSize: '1.1rem',
-                      fontWeight: TYPOGRAPHY.weight.gap,
-                      fontFamily: TYPOGRAPHY.family.mono,
-                      color: textColor,
-                      lineHeight: 0,
-  py: 0,
-                      textAlign: 'center',
-                    }}>
-                      {row.Gap || '-'}
-                    </Typography>
-
-                    {/* Интервал */}
-                    <Typography sx={{
-                      fontSize: '1.1rem',
-                      fontWeight: TYPOGRAPHY.weight.gap,
-                      fontFamily: TYPOGRAPHY.family.mono,
-                      color: textColor,
-                      lineHeight: 0,
-  py: 0,
-                      textAlign: 'center',
-                    }}>
-                      {row.Int || '-'}
-                    </Typography>
-
-                  {/* Очки */}
+                  {/* Время */}
                   <Typography sx={{
                     fontSize: '1.1rem',
-  fontWeight: TYPOGRAPHY.weight.time,
-  fontFamily: TYPOGRAPHY.family.mono,
-  letterSpacing: TYPOGRAPHY.letterSpacing.time,
+                    fontWeight: TYPOGRAPHY.weight.gap,
+                    fontFamily: TYPOGRAPHY.family.mono,
                     color: textColor,
                     lineHeight: 0,
-  py: 0,
-  textAlign: 'right',
+                    py: 0,
+                    textAlign: 'center',
                   }}>
-                    {row.Pts || '0'}
+                    {row.Time || '-'}
                   </Typography>
+
+                  {/* До лидера */}
+                  <Typography sx={{
+                    fontSize: '1.1rem',
+                    fontWeight: TYPOGRAPHY.weight.gap,
+                    fontFamily: TYPOGRAPHY.family.mono,
+                    color: textColor,
+                    lineHeight: 0,
+                    py: 0,
+                    textAlign: 'center',
+                  }}>
+                    {row.Gap || '-'}
+                  </Typography>
+
+                  {/* Интервал */}
+                  <Typography sx={{
+                    fontSize: '1.1rem',
+                    fontWeight: TYPOGRAPHY.weight.gap,
+                    fontFamily: TYPOGRAPHY.family.mono,
+                    color: textColor,
+                    lineHeight: 0,
+                    py: 0,
+                    textAlign: 'center',
+                  }}>
+                    {row.Int || '-'}
+                  </Typography>
+
+                  {/* Очки */}
+                  {hasPoints && (
+                    <Typography sx={{
+                      fontSize: '1.1rem',
+                      fontWeight: TYPOGRAPHY.weight.time,
+                      fontFamily: TYPOGRAPHY.family.mono,
+                      letterSpacing: TYPOGRAPHY.letterSpacing.time,
+                      color: textColor,
+                      lineHeight: 0,
+                      py: 0,
+                      textAlign: 'right',
+                    }}>
+                      {row.Pts || '0'}
+                    </Typography>
+                  )}
                 </Box>
               );
             })}

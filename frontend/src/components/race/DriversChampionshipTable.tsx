@@ -432,11 +432,11 @@ const handleDriverClick = (driverName: string, driverCode: string, total: string
       <Dialog
   open={dialogOpen}
   onClose={() => setDialogOpen(false)}
-  maxWidth="md"          // или "sm" для ещё меньшей ширины
+  maxWidth="xs"          // ← "xs" вместо "md" (самый узкий)
   fullWidth
-  PaperProps={{ sx: { height: 'auto', maxHeight: '80vh', bgcolor: 'black' } }}
+  PaperProps={{ sx: { height: 'auto', maxHeight: '80vh', maxWidth: '650px' } }}
 >
-  <DialogContent sx={{ p: 1.5, height: '100%'}}>
+  <DialogContent sx={{ p: 0, height: '100%' }}>
     {selectedDriver && (
       <PersonalChampionshipTable
         driverName={selectedDriver.name}

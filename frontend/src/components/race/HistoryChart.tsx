@@ -84,7 +84,7 @@ const HistoryChart: React.FC<HistoryChartProps> = ({
     const container = containerRef.current;
     if (!container) return;
 
-    const width = 1500;
+    const width = 3000;
     const height = 750;
 
     canvas.width = width;

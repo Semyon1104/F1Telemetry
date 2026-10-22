@@ -3,8 +3,6 @@ import React, { useRef, useState } from 'react';
 import { Box, Typography, Paper, Button, CircularProgress, IconButton } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import DownloadIcon from '@mui/icons-material/Download';
-import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
 import { getDriverPhoto } from '../../utils/driverAssets';
 import html2canvas from 'html2canvas';
@@ -101,23 +99,28 @@ const getDriverCode = (driverName: string): string => {
   return lastName.slice(0, 3).toUpperCase();
 };
 
-// Функция для получения размеров в зависимости от позиции
-const getDriverSize = (position: number) => {
+// Функция для получения размеров вертикальных плашек (TOP 10)
+const getVerticalCardSize = (position: number) => {
   if (position === 1) {
-    return { height: 800, width: 200 };
+    return { height: 700, width: 200 };
   } else if (position === 2) {
-    return { height: 750, width: 180 };
+    return { height: 700, width: 180 };
   } else if (position === 3) {
     return { height: 700, width: 160 };
   } else if (position >= 4 && position <= 10) {
-    return { height: 650, width: 70 };
+    return { height: 700, width: 70 };
   } else {
-    return { height: 650, width: 70 };
+    return { height: 700, width: 70 };
   }
 };
 
-// Функция для получения размера шрифта номера
-const getNumberFontSize = (position: number) => {
+// Функция для получения размеров горизонтальных плашек (11+ место)
+const getHorizontalCardSize = () => {
+  return { height: 80, width: 120 };
+};
+
+// Функция для получения размера шрифта номера для вертикальных плашек
+const getNumberFontSizeVertical = (position: number) => {
   if (position === 1) return '3rem';
   if (position === 2) return '2.5rem';
   if (position === 3) return '2rem';
@@ -125,12 +128,22 @@ const getNumberFontSize = (position: number) => {
   return '0.9rem';
 };
 
-// Функция для получения размера шрифта позиции
-const getPositionFontSize = (position: number) => {
+// Функция для получения размера шрифта номера для горизонтальных плашек
+const getNumberFontSizeHorizontal = () => {
+  return '1.1rem';
+};
+
+// Функция для получения размера шрифта позиции для вертикальных плашек
+const getPositionFontSizeVertical = (position: number) => {
   if (position === 1) return '2rem';
   if (position === 2) return '1.6rem';
   if (position === 3) return '1.4rem';
   if (position >= 4 && position <= 10) return '1rem';
+  return '0.8rem';
+};
+
+// Функция для получения размера шрифта позиции для горизонтальных плашек
+const getPositionFontSizeHorizontal = () => {
   return '0.8rem';
 };
 
@@ -144,8 +157,6 @@ const FastResultTable: React.FC<FastResultTableProps> = ({
   loading
 }) => {
   const tableRef = useRef<HTMLDivElement>(null);
-  const [currentPage, setCurrentPage] = useState(0);
-
   const [uploaderOpen, setUploaderOpen] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [driverCodeInput, setDriverCodeInput] = useState('');
@@ -248,265 +259,433 @@ const FastResultTable: React.FC<FastResultTableProps> = ({
     );
   }
 
-  // Пагинация
-  const top10Count = Math.min(10, tableData.length);
-  const remainingCount = tableData.length - top10Count;
-  const totalPages = remainingCount > 0 ? 2 : 1;
-
-  const startIndex = currentPage === 0 ? 0 : top10Count;
-  const endIndex = currentPage === 0 ? top10Count : tableData.length;
-  const currentData = tableData.slice(startIndex, endIndex);
-
-  const handleNextPage = () => {
-    if (currentPage + 1 < totalPages) {
-      setCurrentPage(currentPage + 1);
-      if (tableRef.current) {
-        tableRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-    }
-  };
-
-  const handlePrevPage = () => {
-    if (currentPage - 1 >= 0) {
-      setCurrentPage(currentPage - 1);
-      if (tableRef.current) {
-        tableRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-    }
-  };
+  // Разделяем данные на TOP 10 и остальных
+  const top10Data = tableData.slice(0, 10);
+  const remainingData = tableData.slice(10);
 
   const handleExportPNG = async () => {
-  if (!tableRef.current) return;
+    if (!tableRef.current) return;
 
-  try {
-    const btn = document.querySelector('button[aria-label="export"]');
-    if (btn) (btn as HTMLButtonElement).disabled = true;
+    try {
+      const btn = document.querySelector('button[aria-label="export"]');
+      if (btn) (btn as HTMLButtonElement).disabled = true;
 
-    const images = tableRef.current.querySelectorAll('img');
-    const imageReplacements: Array<{
-      img: HTMLImageElement;
-      canvas: HTMLCanvasElement;
-      parent: HTMLElement;
-      gradientTop: HTMLDivElement | null;
-      gradientBottom: HTMLDivElement | null;
-    }> = [];
+      const images = tableRef.current.querySelectorAll('img');
+      const imageReplacements: Array<{
+        img: HTMLImageElement;
+        canvas: HTMLCanvasElement;
+        parent: HTMLElement;
+        gradientTop: HTMLDivElement | null;
+        gradientBottom: HTMLDivElement | null;
+      }> = [];
 
-    images.forEach((img: HTMLImageElement) => {
-      const parent = img.parentElement;
-      if (parent && img.complete && img.naturalWidth > 0) {
-        const rect = img.getBoundingClientRect();
-        const parentRect = parent.getBoundingClientRect();
+      images.forEach((img: HTMLImageElement) => {
+        const parent = img.parentElement;
+        if (parent && img.complete && img.naturalWidth > 0) {
+          const rect = img.getBoundingClientRect();
+          const parentRect = parent.getBoundingClientRect();
 
-        const siblings = parent.children;
-        let gradientTop: HTMLDivElement | null = null;
-        let gradientBottom: HTMLDivElement | null = null;
+          const siblings = parent.children;
+          let gradientTop: HTMLDivElement | null = null;
+          let gradientBottom: HTMLDivElement | null = null;
 
-        for (let i = 0; i < siblings.length; i++) {
-          const child = siblings[i] as HTMLElement;
-          if (child !== img && child.style.background?.includes('linear-gradient')) {
-            if (child.style.top === '0px') {
-              gradientTop = child as HTMLDivElement;
-            } else {
-              gradientBottom = child as HTMLDivElement;
+          for (let i = 0; i < siblings.length; i++) {
+            const child = siblings[i] as HTMLElement;
+            if (child !== img && child.style.background?.includes('linear-gradient')) {
+              if (child.style.top === '0px') {
+                gradientTop = child as HTMLDivElement;
+              } else {
+                gradientBottom = child as HTMLDivElement;
+              }
             }
           }
-        }
 
-        const canvas = document.createElement('canvas');
-        canvas.width = rect.width;
-        canvas.height = rect.height;
+          const canvas = document.createElement('canvas');
+          canvas.width = rect.width;
+          canvas.height = rect.height;
 
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          // Рисуем изображение
-          const imgAspect = img.naturalWidth / img.naturalHeight;
-          const containerAspect = rect.width / rect.height;
-          const positionX = parseFloat(PHOTO_OBJECT_POSITION) / 100;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            const imgAspect = img.naturalWidth / img.naturalHeight;
+            const containerAspect = rect.width / rect.height;
+            const positionX = parseFloat(PHOTO_OBJECT_POSITION) / 100;
 
-          let drawWidth, drawHeight, offsetX = 0, offsetY = 0;
+            let drawWidth, drawHeight, offsetX = 0, offsetY = 0;
 
-          if (imgAspect > containerAspect) {
-            drawHeight = rect.height;
-            drawWidth = rect.height * imgAspect;
-            const availableWidth = rect.width - drawWidth;
-            offsetX = availableWidth * positionX;
-          } else {
-            drawWidth = rect.width;
-            drawHeight = rect.width / imgAspect;
-            offsetY = (rect.height - drawHeight) / 2;
+            if (imgAspect > containerAspect) {
+              drawHeight = rect.height;
+              drawWidth = rect.height * imgAspect;
+              const availableWidth = rect.width - drawWidth;
+              offsetX = availableWidth * positionX;
+            } else {
+              drawWidth = rect.width;
+              drawHeight = rect.width / imgAspect;
+              offsetY = (rect.height - drawHeight) / 2;
+            }
+
+            ctx.drawImage(img, offsetX, offsetY, drawWidth, drawHeight);
+
+            const gradientTopHeight = rect.height * 0.3;
+            const gradTop = ctx.createLinearGradient(0, 0, 0, gradientTopHeight);
+            gradTop.addColorStop(0, 'rgba(0,0,0,0.5)');
+            gradTop.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillStyle = gradTop;
+            ctx.fillRect(0, 0, rect.width, gradientTopHeight);
+
+            const gradientBottomHeight = rect.height * 0.3;
+            const gradBottom = ctx.createLinearGradient(0, rect.height - gradientBottomHeight, 0, rect.height);
+            gradBottom.addColorStop(0, 'rgba(0,0,0,0)');
+            gradBottom.addColorStop(1, 'rgba(0,0,0,0.5)');
+            ctx.fillStyle = gradBottom;
+            ctx.fillRect(0, rect.height - gradientBottomHeight, rect.width, gradientBottomHeight);
+
+            canvas.style.position = 'absolute';
+            canvas.style.top = `${rect.top - parentRect.top}px`;
+            canvas.style.left = `${rect.left - parentRect.left}px`;
+            canvas.style.width = `${rect.width}px`;
+            canvas.style.height = `${rect.height}px`;
+            canvas.style.objectFit = 'cover';
+            canvas.style.pointerEvents = 'none';
+
+            img.style.opacity = '0';
+            if (gradientTop) gradientTop.style.opacity = '0';
+            if (gradientBottom) gradientBottom.style.opacity = '0';
+
+            parent.appendChild(canvas);
+
+            imageReplacements.push({ img, canvas, parent, gradientTop, gradientBottom });
           }
-
-          ctx.drawImage(img, offsetX, offsetY, drawWidth, drawHeight);
-
-          // Затемнение сверху
-          const gradientTopHeight = rect.height * 0.3;
-          const gradTop = ctx.createLinearGradient(0, 0, 0, gradientTopHeight);
-          gradTop.addColorStop(0, 'rgba(0,0,0,0.5)');
-          gradTop.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.globalCompositeOperation = 'source-over';
-          ctx.fillStyle = gradTop;
-          ctx.fillRect(0, 0, rect.width, gradientTopHeight);
-
-          // Затемнение снизу
-          const gradientBottomHeight = rect.height * 0.3;
-          const gradBottom = ctx.createLinearGradient(0, rect.height - gradientBottomHeight, 0, rect.height);
-          gradBottom.addColorStop(0, 'rgba(0,0,0,0)');
-          gradBottom.addColorStop(1, 'rgba(0,0,0,0.5)');
-          ctx.fillStyle = gradBottom;
-          ctx.fillRect(0, rect.height - gradientBottomHeight, rect.width, gradientBottomHeight);
-
-          canvas.style.position = 'absolute';
-          canvas.style.top = `${rect.top - parentRect.top}px`;
-          canvas.style.left = `${rect.left - parentRect.left}px`;
-          canvas.style.width = `${rect.width}px`;
-          canvas.style.height = `${rect.height}px`;
-          canvas.style.objectFit = 'cover';
-          canvas.style.pointerEvents = 'none';
-
-          img.style.opacity = '0';
-          if (gradientTop) gradientTop.style.opacity = '0';
-          if (gradientBottom) gradientBottom.style.opacity = '0';
-
-          parent.appendChild(canvas);
-
-          imageReplacements.push({ img, canvas, parent, gradientTop, gradientBottom });
         }
-      }
-    });
+      });
 
-    await new Promise(resolve => setTimeout(resolve, 50));
+      await new Promise(resolve => setTimeout(resolve, 50));
 
-    const canvas = await html2canvas(tableRef.current, {
-      scale: 3,
-      backgroundColor: '#1a1a1a',
-      logging: false,
-      allowTaint: false,
-      useCORS: true,
-      imageTimeout: 0
-    });
+      const canvas = await html2canvas(tableRef.current, {
+        scale: 3,
+        backgroundColor: '#1a1a1a',
+        logging: false,
+        allowTaint: false,
+        useCORS: true,
+        imageTimeout: 0
+      });
 
-    imageReplacements.forEach(({ img, canvas, parent, gradientTop, gradientBottom }) => {
-      img.style.opacity = '';
-      if (gradientTop) gradientTop.style.opacity = '';
-      if (gradientBottom) gradientBottom.style.opacity = '';
-      parent.removeChild(canvas);
-    });
+      imageReplacements.forEach(({ img, canvas, parent, gradientTop, gradientBottom }) => {
+        img.style.opacity = '';
+        if (gradientTop) gradientTop.style.opacity = '';
+        if (gradientBottom) gradientBottom.style.opacity = '';
+        parent.removeChild(canvas);
+      });
 
-    if (btn) (btn as HTMLButtonElement).disabled = false;
+      if (btn) (btn as HTMLButtonElement).disabled = false;
 
-    const link = document.createElement('a');
+      const link = document.createElement('a');
+      const sessionName = sessionType === 'sprint' ? 'SPRINT' : 'RACE';
+      const roundInfo = round ? `ROUND ${round}` : '';
+      const seasonInfo = season ? `${season}` : '';
+      const fileName = `F1_${seasonInfo}_${roundInfo}_${sessionName}_RESULT.png`;
+      link.download = fileName;
+      link.href = canvas.toDataURL();
+      link.click();
+
+    } catch (error) {
+      console.error('Ошибка при экспорте PNG:', error);
+      const btn = document.querySelector('button[aria-label="export"]');
+      if (btn) (btn as HTMLButtonElement).disabled = false;
+    }
+  };
+
+  const getHeaderTitle = () => {
     const sessionName = sessionType === 'sprint' ? 'SPRINT' : 'RACE';
-    const roundInfo = round ? `ROUND ${round}` : '';
-    const seasonInfo = season ? `${season}` : '';
-    const fileName = `F1_${seasonInfo}_${roundInfo}_${sessionName}_PAGE_${currentPage + 1}.png`;
-    link.download = fileName;
-    link.href = canvas.toDataURL();
-    link.click();
+    let cleanTitle = title || '';
+    cleanTitle = cleanTitle.replace(/ - (sprint|race)$/, '');
+    return `${cleanTitle} ${sessionName} RESULT`.trim();
+  };
 
-  } catch (error) {
-    console.error('Ошибка при экспорте PNG:', error);
-    const btn = document.querySelector('button[aria-label="export"]');
-    if (btn) (btn as HTMLButtonElement).disabled = false;
-  }
-};
+  // Рендер вертикальной карточки (TOP 10) - позиция и номер поменяны местами
+  const renderVerticalCard = (item: { Pos: string; Driver: string }, index: number) => {
+    const absolutePosition = index + 1;
+    const driverCode = getDriverCode(item.Driver);
+    const bgColor = getDriverColor(driverCode, '2026');
+    const driverNumber = getDriverNumber(driverCode);
+    const { height, width } = getVerticalCardSize(absolutePosition);
+    const numberFontSize = getNumberFontSizeVertical(absolutePosition);
+    const positionFontSize = getPositionFontSizeVertical(absolutePosition);
 
-const getHeaderTitle = () => {
-  const sessionName = sessionType === 'sprint' ? 'SPRINT' : 'RACE';
-  // Очищаем title от лишних слов
-  let cleanTitle = title || '';
-  cleanTitle = cleanTitle.replace(/ - (sprint|race)$/, '');
-  return `${cleanTitle} ${sessionName} RESULT`.trim();
-};
+    return (
+      <Box
+        key={`top-${absolutePosition}`}
+        sx={{
+          position: 'relative',
+          width: width,
+          minWidth: width,
+          height: height,
+          backgroundColor: bgColor,
+          borderRadius: 1,
+          overflow: 'hidden',
+          transition: 'transform 0.2s',
+          '&:hover': {
+            transform: 'scale(1.05)',
+            zIndex: 10
+          }
+        }}
+      >
+        <Box
+          component="img"
+          key={`${driverCode}-${refreshTrigger}`}
+          src={getDriverPhoto(driverCode)}
+          alt={driverCode}
+          crossOrigin="anonymous"
+          sx={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            objectPosition: PHOTO_OBJECT_POSITION
+          }}
+          onError={(e) => {
+            (e.target as HTMLImageElement).src = '/photos/default.png';
+          }}
+        />
 
+        {/* ПОЗИЦИЯ - вверху (был номер) */}
+        <Typography
+          sx={{
+            position: 'absolute',
+            top: 16,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            fontFamily: TYPOGRAPHY.family.primary,
+            fontSize: positionFontSize,
+            fontWeight: 700,
+            color: '#fff',
+            textShadow: '1px 1px 2px rgba(0,0,0,0.8)',
+            textAlign: 'center',
+            textTransform: 'uppercase',
+            lineHeight: 1,
+            whiteSpace: 'nowrap',
+            zIndex: 2
+          }}
+        >
+          #{absolutePosition}
+        </Typography>
+
+        {/* НОМЕР - внизу (была позиция) */}
+        <Typography
+          sx={{
+            position: 'absolute',
+            bottom: 16,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            fontFamily: TYPOGRAPHY.family.mono,
+            fontSize: numberFontSize,
+            fontWeight: 800,
+            color: '#fff',
+            textShadow: '1px 1px 2px rgba(0,0,0,0.8)',
+            lineHeight: 1,
+            textAlign: 'center',
+            whiteSpace: 'nowrap',
+            zIndex: 2
+          }}
+        >
+          {driverNumber}
+        </Typography>
+      </Box>
+    );
+  };
+
+  // Рендер горизонтальной карточки (11+ место) - позиция и номер поменяны местами
+  const renderHorizontalCard = (item: { Pos: string; Driver: string }, index: number) => {
+    const absolutePosition = 11 + index;
+    const driverCode = getDriverCode(item.Driver);
+    const bgColor = getDriverColor(driverCode, '2026');
+    const driverNumber = getDriverNumber(driverCode);
+    const { height, width } = getHorizontalCardSize();
+    const numberFontSize = getNumberFontSizeHorizontal();
+    const positionFontSize = getPositionFontSizeHorizontal();
+
+    return (
+      <Box
+        key={`bottom-${absolutePosition}`}
+        sx={{
+          position: 'relative',
+          width: width,
+          minWidth: width,
+          height: height,
+          backgroundColor: bgColor,
+          borderRadius: 1,
+          overflow: 'hidden',
+          transition: 'transform 0.2s',
+          '&:hover': {
+            transform: 'scale(1.05)',
+            zIndex: 10
+          }
+        }}
+      >
+        <Box
+          component="img"
+          key={`${driverCode}-${refreshTrigger}`}
+          src={getDriverPhoto(driverCode)}
+          alt={driverCode}
+          crossOrigin="anonymous"
+          sx={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            objectPosition: '50% 40%'
+          }}
+          onError={(e) => {
+            (e.target as HTMLImageElement).src = '/photos/default.png';
+          }}
+        />
+
+        {/* ПОЗИЦИЯ - слева сверху (был номер) */}
+        <Typography
+          sx={{
+            position: 'absolute',
+            top: 8,
+            left: 8,
+            fontFamily: TYPOGRAPHY.family.primary,
+            fontSize: positionFontSize,
+            fontWeight: 700,
+            color: '#fff',
+            textShadow: '1px 1px 2px rgba(0,0,0,0.8)',
+            textAlign: 'left',
+            textTransform: 'uppercase',
+            lineHeight: 1,
+            zIndex: 2
+          }}
+        >
+          #{absolutePosition}
+        </Typography>
+
+        {/* НОМЕР - справа снизу (была позиция) */}
+        <Typography
+          sx={{
+            position: 'absolute',
+            bottom: 8,
+            right: 8,
+            fontFamily: TYPOGRAPHY.family.mono,
+            fontSize: numberFontSize,
+            fontWeight: 800,
+            color: '#fff',
+            textShadow: '1px 1px 2px rgba(0,0,0,0.8)',
+            lineHeight: 1,
+            textAlign: 'right',
+            zIndex: 2
+          }}
+        >
+          {driverNumber}
+        </Typography>
+      </Box>
+    );
+  };
+
+  // Группируем горизонтальные карточки в ряды по 10 штук
+  const getHorizontalRows = () => {
+    if (remainingData.length === 0) return [];
+
+    const rows: { cards: typeof remainingData }[] = [];
+    let remainingIndex = 0;
+    const cardsPerRow = 10;
+
+    while (remainingIndex < remainingData.length) {
+      const rowCards = remainingData.slice(remainingIndex, remainingIndex + cardsPerRow);
+      rows.push({ cards: rowCards });
+      remainingIndex += cardsPerRow;
+    }
+
+    return rows;
+  };
+
+  const horizontalRows = getHorizontalRows();
 
   return (
     <Paper sx={{ p: 2, overflowX: 'auto', backgroundColor: '#1a1a1a' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-  <Button
-    variant="outlined"
-    onClick={handleUploadClick}
-    sx={{
-      textTransform: 'none',
-      fontSize: '0.7rem',
-      fontWeight: 600,
-      letterSpacing: '0.5px',
-      px: 2.5,
-      py: 0.8,
-      borderRadius: 2,
-      border: '1px solid #d0d0d0',
-      color: '#333',
-      backgroundColor: '#fff',
-      fontFamily: TYPOGRAPHY.family.primary,
-      '&:hover': {
-        backgroundColor: '#f5f5f5',
-        border: '1px solid #bdbdbd'
-      }
-    }}
-  >
-    📷 ЗАГРУЗИТЬ ФОТО
-  </Button>
+        <Button
+          variant="outlined"
+          onClick={handleUploadClick}
+          sx={{
+            textTransform: 'none',
+            fontSize: '0.7rem',
+            fontWeight: 600,
+            letterSpacing: '0.5px',
+            px: 2.5,
+            py: 0.8,
+            borderRadius: 2,
+            border: '1px solid #d0d0d0',
+            color: '#333',
+            backgroundColor: '#fff',
+            fontFamily: TYPOGRAPHY.family.primary,
+            '&:hover': {
+              backgroundColor: '#f5f5f5',
+              border: '1px solid #bdbdbd'
+            }
+          }}
+        >
+          📷 ЗАГРУЗИТЬ ФОТО
+        </Button>
 
-  <Button
-    variant="outlined"
-    startIcon={<DownloadIcon />}
-    onClick={handleExportPNG}
-    sx={{
-      textTransform: 'none',
-      fontSize: '0.7rem',
-      fontWeight: 600,
-      letterSpacing: '0.5px',
-      px: 2.5,
-      py: 0.8,
-      borderRadius: 2,
-      border: '1px solid #d0d0d0',
-      color: '#333',
-      backgroundColor: '#fff',
-      fontFamily: TYPOGRAPHY.family.primary,
-      '&:hover': {
-        backgroundColor: '#f5f5f5',
-        border: '1px solid #bdbdbd'
-      },
-      '& .MuiButton-startIcon svg': { fontSize: '1rem' }
-    }}
-  >
-    СОХРАНИТЬ КАК PNG
-  </Button>
-</Box>
+        <Button
+          variant="outlined"
+          startIcon={<DownloadIcon />}
+          onClick={handleExportPNG}
+          sx={{
+            textTransform: 'none',
+            fontSize: '0.7rem',
+            fontWeight: 600,
+            letterSpacing: '0.5px',
+            px: 2.5,
+            py: 0.8,
+            borderRadius: 2,
+            border: '1px solid #d0d0d0',
+            color: '#333',
+            backgroundColor: '#fff',
+            fontFamily: TYPOGRAPHY.family.primary,
+            '&:hover': {
+              backgroundColor: '#f5f5f5',
+              border: '1px solid #bdbdbd'
+            },
+            '& .MuiButton-startIcon svg': { fontSize: '1rem' }
+          }}
+        >
+          СОХРАНИТЬ КАК PNG
+        </Button>
+      </Box>
 
-{/* Модальное окно загрузки фото - вынеси за пределы Box с кнопками */}
-<Dialog open={uploaderOpen} onClose={() => setUploaderOpen(false)} maxWidth="sm" fullWidth>
-  <DialogTitle>Загрузить фото гонщика</DialogTitle>
-  <DialogContent>
-    <Box sx={{ mb: 2 }}>
-      <Typography variant="body2" color="text.secondary" gutterBottom>
-        Введите имя гонщика
-      </Typography>
-      <input
-        type="text"
-        value={driverCodeInput}
-        onChange={(e) => setDriverCodeInput(e.target.value.toUpperCase())}
-        placeholder="Например: NOR"
-        style={{
-          width: '100%',
-          padding: '8px',
-          fontSize: '1rem',
-          border: '1px solid #ccc',
-          borderRadius: '4px',
-          marginTop: '8px'
-        }}
-      />
-    </Box>
-    {driverCodeInput && (
-      <PhotoUploader
-        driverCode={driverCodeInput}
-        onUploadComplete={handleUploadComplete}
-      />
-    )}
-  </DialogContent>
-  <DialogActions>
-    <Button onClick={() => setUploaderOpen(false)}>Закрыть</Button>
-  </DialogActions>
-</Dialog>
+      <Dialog open={uploaderOpen} onClose={() => setUploaderOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Загрузить фото гонщика</DialogTitle>
+        <DialogContent>
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="body2" color="text.secondary" gutterBottom>
+              Введите имя гонщика
+            </Typography>
+            <input
+              type="text"
+              value={driverCodeInput}
+              onChange={(e) => setDriverCodeInput(e.target.value.toUpperCase())}
+              placeholder="Например: NOR"
+              style={{
+                width: '100%',
+                padding: '8px',
+                fontSize: '1rem',
+                border: '1px solid #ccc',
+                borderRadius: '4px',
+                marginTop: '8px'
+              }}
+            />
+          </Box>
+          {driverCodeInput && (
+            <PhotoUploader
+              driverCode={driverCodeInput}
+              onUploadComplete={handleUploadComplete}
+            />
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setUploaderOpen(false)}>Закрыть</Button>
+        </DialogActions>
+      </Dialog>
 
       <Box ref={tableRef}>
         <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', mb: 3, position: 'relative' }}>
@@ -525,168 +704,49 @@ const getHeaderTitle = () => {
           </Typography>
         </Box>
 
-        <Box sx={{ display: 'flex', flexDirection: 'row', gap: 0.5, justifyContent: 'center', flexWrap: 'nowrap', alignItems: 'flex-start', minWidth: 'min-content' }}>
-          {currentData.map((item, idx) => {
-            const absolutePosition = startIndex + idx + 1;
-            const driverCode = getDriverCode(item.Driver);
-            const bgColor = getDriverColor(driverCode, '2026');
-            const textColor = getTextColor(bgColor);
-            const driverNumber = getDriverNumber(driverCode);
-            const position = item.Pos;
-            const { height, width } = getDriverSize(absolutePosition);
-            const numberFontSize = getNumberFontSize(absolutePosition);
-            const positionFontSize = getPositionFontSize(absolutePosition);
+        {/* TOP 10 - вертикальные плашки */}
+        <Box sx={{ display: 'flex', flexDirection: 'row', gap: 0.5, justifyContent: 'center', flexWrap: 'nowrap', alignItems: 'flex-start', mb: 3 }}>
+          {top10Data.map((item, idx) => renderVerticalCard(item, idx))}
+        </Box>
 
-            return (
-              <Box
-                key={startIndex + idx}
-                sx={{
-                  position: 'relative',
-                  width: width,
-                  minWidth: width,
-                  height: height,
-                  backgroundColor: bgColor,
-                  borderRadius: 1,
-                  overflow: 'hidden',
-                  transition: 'transform 0.2s',
-                  '&:hover': {
-                    transform: 'scale(1.05)',
-                    zIndex: 10
-                  }
-                }}
-              >
-                {/* Фото на всю ячейку */}
+        {/* 11+ место - горизонтальные плашки, выровненные по левому краю как вертикальные */}
+        {remainingData.length > 0 && (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, alignItems: 'center' }}>
+            {horizontalRows.map((row, rowIndex) => {
+              // Вычисляем общую ширину ряда
+              const cardWidth = getHorizontalCardSize().width;
+              const gap = 8;
+              const totalRowWidth = row.cards.length * cardWidth + (row.cards.length - 1) * gap;
+
+              // Получаем ширину контейнера с вертикальными плашками
+              const verticalContainerWidth = top10Data.reduce((sum, _, idx) => {
+                return sum + getVerticalCardSize(idx + 1).width;
+              }, 0) + (top10Data.length - 1) * 4; // 4px gap между вертикальными плашками
+
+              // Отступ слева, чтобы горизонтальные плашки начинались там же, где и вертикальные
+              const leftOffset = (verticalContainerWidth - totalRowWidth) / 2;
+
+              return (
                 <Box
-                  component="img"
-                  key={`${driverCode}-${refreshTrigger}`}
-                  src={getDriverPhoto(driverCode)}
-                  alt={driverCode}
-                  crossOrigin="anonymous"
+                  key={`row-${rowIndex}`}
                   sx={{
+                    display: 'flex',
+                    flexDirection: 'row',
+                    gap: 1,
+                    justifyContent: 'flex-start',
                     width: '100%',
-                    height: '100%',
-                    objectFit: 'cover',
-                    objectPosition: '60%'
-                  }}
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = '/photos/default.png';
-                  }}
-                />
-
-
-
-                {/* Номер гонщика (сверху) */}
-                <Typography
-                  sx={{
-                    position: 'absolute',
-                    top: 16,
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    fontFamily: TYPOGRAPHY.family.mono,
-                    fontSize: numberFontSize,
-                    fontWeight: 800,
-                    color: '#fff',
-                    textShadow: '1px 1px 2px rgba(0,0,0,0.8)',
-                    lineHeight: 1,
-                    textAlign: 'center',
-                    whiteSpace: 'nowrap',
-                    zIndex: 2
+                    maxWidth: verticalContainerWidth,
+                    marginLeft: 'auto',
+                    marginRight: 'auto',
                   }}
                 >
-                  {driverNumber}
-                </Typography>
-
-                {/* Позиция гонщика (снизу) */}
-                <Typography
-                  sx={{
-                    position: 'absolute',
-                    bottom: 16,
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    fontFamily: TYPOGRAPHY.family.primary,
-                    fontSize: positionFontSize,
-                    fontWeight: 700,
-                    color: '#fff',
-                    textShadow: '1px 1px 2px rgba(0,0,0,0.8)',
-                    textAlign: 'center',
-                    textTransform: 'uppercase',
-                    lineHeight: 1.2,
-                    whiteSpace: 'nowrap',
-                    zIndex: 2
-                  }}
-                >
-                  #{position}
-                </Typography>
-              </Box>
-            );
-          })}
-        </Box>
+                  {row.cards.map((item, idx) => renderHorizontalCard(item, idx))}
+                </Box>
+              );
+            })}
+          </Box>
+        )}
       </Box>
-
-      {/* Кнопки пагинации */}
-      {totalPages > 1 && (
-        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 2, mt: 3 }}>
-          <IconButton
-            onClick={handlePrevPage}
-            disabled={currentPage === 0}
-            sx={{
-              backgroundColor: '#f0f0f0',
-              '&:hover': { backgroundColor: '#e0e0e0' },
-              '&.Mui-disabled': { opacity: 0.3 }
-            }}
-          >
-            <ChevronLeftIcon />
-          </IconButton>
-
-          <Button
-            onClick={() => setCurrentPage(0)}
-            variant={currentPage === 0 ? 'contained' : 'outlined'}
-            sx={{
-              minWidth: 80,
-              height: 36,
-              fontSize: '0.8rem',
-              fontFamily: TYPOGRAPHY.family.primary,
-              fontWeight: 600,
-              ...(currentPage === 0 && {
-                backgroundColor: '#e10600',
-                '&:hover': { backgroundColor: '#c00500' }
-              })
-            }}
-          >
-            TOP 10
-          </Button>
-
-          <Button
-            onClick={() => setCurrentPage(1)}
-            variant={currentPage === 1 ? 'contained' : 'outlined'}
-            sx={{
-              minWidth: 80,
-              height: 36,
-              fontSize: '0.8rem',
-              fontFamily: TYPOGRAPHY.family.primary,
-              fontWeight: 600,
-              ...(currentPage === 1 && {
-                backgroundColor: '#e10600',
-                '&:hover': { backgroundColor: '#c00500' }
-              })
-            }}
-          >
-            11-{tableData.length}
-          </Button>
-
-          <IconButton
-            onClick={handleNextPage}
-            disabled={currentPage + 1 >= totalPages}
-            sx={{
-              backgroundColor: '#f0f0f0',
-              '&:hover': { backgroundColor: '#e0e0e0' },
-              '&.Mui-disabled': { opacity: 0.3 }
-            }}
-          >
-            <ChevronRightIcon />
-          </IconButton>
-        </Box>
-      )}
 
       <Typography
         sx={{
@@ -696,8 +756,7 @@ const getHeaderTitle = () => {
           color: 'text.secondary',
           fontFamily: TYPOGRAPHY.family.primary
         }}
-      >
-      </Typography>
+      />
     </Paper>
   );
 };

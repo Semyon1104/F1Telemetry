@@ -495,20 +495,18 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
   {row.Driver}
 </Typography>
 
-{/* Эмблема */}
-<Box
-  component="img"
-  src={getDriverEmblem(driverCode)}
-  sx={{
-    height: 24,
-    width: 'auto',
-    objectFit: 'contain',
-    display: 'block',
-    my: 'auto',
-    margin: '0 auto',             // ← центрирование по горизонтали
-    alignSelf: 'center',
-  }}
-/>
+{/* Эмблема - исправлено как в RaceResultTable */}
+<Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+  <Box
+    component="img"
+    src={getDriverEmblem(driverCode)}
+    sx={{
+      height: 24,
+      width: 'auto',
+      objectFit: 'contain',
+    }}
+  />
+</Box>
 
      {/* Q1 */}
 <Typography sx={{

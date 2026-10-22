@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Box, Typography } from '@mui/material';
+import { Box, Typography, CircularProgress } from '@mui/material';
 import Watermark from './common/Watermark';
 import ExportButton from './common/ExportButton';
 import ViewToggle from './common/ViewToggle';
@@ -17,6 +17,8 @@ import BestSectorsTable from './race/BestSectorsTable';
 import BestSectorsMap from './race/BestSectorsMap';
 import BestSectorsStats from './race/BestSectorsStats';
 import { driverCodeToFullName } from './utils/driverColors';
+import AllSectorsMap from './race/AllSectorsMap';
+import MaxSpeedChart from './race/MaxSpeedChart';
 
 import html2canvas from 'html2canvas';
 
@@ -78,7 +80,7 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({
   const exportRef = useRef<HTMLDivElement>(null);
   const tableExportRef = useRef<HTMLDivElement>(null);
   const historyExportRef = useRef<HTMLDivElement>(null);
-  const [viewMode, setViewMode] = useState<'pace' | 'bestLaps' | 'fastResult' | 'bestSectors' | 'allSectors'>('pace');
+  const [viewMode, setViewMode] = useState<'pace' | 'bestLaps' | 'fastResult' | 'bestSectors' | 'allSectors' | 'maxSpeed'>('pace');
   const [paceSubMode, setPaceSubMode] = useState<'line' | 'avg' | 'table' | 'gap' | 'boxplot' | 'history'>('line');
   const [bestLapsSubMode, setBestLapsSubMode] = useState<'bars' | 'stars' | 'table'>('stars');
   const [removeOutliers, setRemoveOutliers] = useState(false);
@@ -89,6 +91,10 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({
   const [bestSectorsDataSource, setBestSectorsDataSource] = useState<'race' | 'qualifying'>('race');
   const [allSectorsSubMode, setAllSectorsSubMode] = useState<'stats' | 'map'>('stats');
 const [allSectorsDataSource, setAllSectorsDataSource] = useState<'race' | 'qualifying'>('race');
+const [maxSpeedData, setMaxSpeedData] = useState<any[]>([]);
+const [maxSpeedLoading, setMaxSpeedLoading] = useState(false);
+const [maxSpeedSubMode, setMaxSpeedSubMode] = useState<'chart'>('chart');
+const [maxSpeedDataSource, setMaxSpeedDataSource] = useState<'race' | 'qualifying'>('race');
 
 // ✅ Защита от undefined
   const hasData = data && data.laps && data.laps.length > 0;
@@ -172,11 +178,30 @@ const [allSectorsDataSource, setAllSectorsDataSource] = useState<'race' | 'quali
 
     // Если выбран режим BEST SECTORS и источник данных "qualifying"
     if (viewMode === 'bestSectors' && bestSectorsDataSource === 'qualifying') {
-      // Для гонки/спринта используем qualifying данные
-      if (sessionType === 'race') {
+      // Для гонки/спринта/практик используем qualifying данные
+      if (sessionType === 'race' || sessionType === 'sprint' ||
+          sessionType === 'practice_1' || sessionType === 'practice_2' || sessionType === 'practice_3') {
         apiSessionType = 'qualifying';
       } else if (sessionType === 'sprint') {
         apiSessionType = 'sprint_qualifying';
+      }
+    } else if (viewMode === 'bestSectors' && bestSectorsDataSource === 'race') {
+      // Для практик используем текущую сессию
+      if (sessionType === 'practice_1' || sessionType === 'practice_2' || sessionType === 'practice_3') {
+        apiSessionType = sessionType;
+      }
+    } else if (viewMode === 'allSectors') {
+      // Для ALL SECTORS
+      if (allSectorsDataSource === 'qualifying') {
+        if (sessionType === 'race' || sessionType === 'sprint' ||
+            sessionType === 'practice_1' || sessionType === 'practice_2' || sessionType === 'practice_3') {
+          apiSessionType = 'qualifying';
+        } else if (sessionType === 'sprint') {
+          apiSessionType = 'sprint_qualifying';
+        }
+      } else {
+        // race data - используем текущую сессию
+        apiSessionType = sessionType;
       }
     }
 
@@ -185,14 +210,16 @@ const [allSectorsDataSource, setAllSectorsDataSource] = useState<'race' | 'quali
     setSectorDataLoading(true);
     try {
       const raceKey = encodeURIComponent(raceTitle.split(' - ')[0]);
-      const response = await fetch(
-        `http://localhost:8000/api/best-sectors/${raceKey}?year=${year}&session=${apiSessionType}`
-      );
+      const url = `http://localhost:8000/api/best-sectors/${raceKey}?year=${year}&session=${apiSessionType}`;
+      console.log(`Загрузка секторных данных: ${url}`);
+
+      const response = await fetch(url);
       const data = await response.json();
       if (data.status === 'success' && Array.isArray(data.data)) {
         setSectorData(data.data);
       } else {
         setSectorData([]);
+        console.log(`Нет данных для сессии ${apiSessionType}`);
       }
     } catch (err) {
       console.error('Ошибка загрузки best sectors:', err);
@@ -203,7 +230,53 @@ const [allSectorsDataSource, setAllSectorsDataSource] = useState<'race' | 'quali
   };
 
   loadSectorData();
-}, [raceTitle, year, sessionType, viewMode, bestSectorsDataSource]);
+}, [raceTitle, year, sessionType, viewMode, bestSectorsDataSource, allSectorsDataSource]);
+
+useEffect(() => {
+  if (viewMode !== 'maxSpeed') return;
+  const loadMaxSpeeds = async () => {
+    if (!raceTitle) return;
+    setMaxSpeedLoading(true);
+    try {
+      const raceKey = encodeURIComponent(raceTitle.split(' - ')[0]);
+
+      // Определяем сессию для запроса в зависимости от источника данных
+      let apiSession = sessionType;
+
+      // Если выбран режим QUALIFYING и текущая сессия - гонка или спринт
+      if (maxSpeedDataSource === 'qualifying') {
+        // Для гонки/спринта/практик используем qualifying данные
+        if (sessionType === 'race' || sessionType === 'sprint' ||
+            sessionType === 'practice_1' || sessionType === 'practice_2' || sessionType === 'practice_3') {
+          apiSession = 'qualifying';
+        } else if (sessionType === 'sprint') {
+          apiSession = 'sprint_qualifying';
+        }
+      } else if (maxSpeedDataSource === 'race') {
+        // Для практик используем текущую сессию
+        if (sessionType === 'practice_1' || sessionType === 'practice_2' || sessionType === 'practice_3') {
+          apiSession = sessionType;
+        }
+      }
+
+      const url = `http://localhost:8000/api/max-speeds/${raceKey}?year=${year}&session=${apiSession}`;
+      console.log(`Загрузка максимальных скоростей: ${url}`);
+      const response = await fetch(url);
+      const data = await response.json();
+      if (data.status === 'success' && Array.isArray(data.data)) {
+        setMaxSpeedData(data.data);
+      } else {
+        setMaxSpeedData([]);
+      }
+    } catch (err) {
+      console.error('Ошибка загрузки max speeds:', err);
+      setMaxSpeedData([]);
+    } finally {
+      setMaxSpeedLoading(false);
+    }
+  };
+  loadMaxSpeeds();
+}, [viewMode, raceTitle, year, sessionType, maxSpeedDataSource]);
 
   const getFilteredChartData = () => {
       if (!data?.laps) return [];
@@ -430,11 +503,19 @@ const onExportHistory = async () => {
 };
 
   const getHeaderTitle = () => {
-    const sessionName = sessionType === 'sprint' ? 'SPRINT' : 'RACE';
-    let cleanTitle = raceTitle || '';
-    cleanTitle = cleanTitle.replace(/ - (sprint|race)$/, '');
-    return `${cleanTitle} ${sessionName}`.trim();
-  };
+  let sessionName = '';
+  switch(sessionType) {
+    case 'sprint': sessionName = 'SPRINT'; break;
+    case 'race': sessionName = 'RACE'; break;
+    case 'practice_1': sessionName = 'PRACTICE 1'; break;
+    case 'practice_2': sessionName = 'PRACTICE 2'; break;
+    case 'practice_3': sessionName = 'PRACTICE 3'; break;
+    default: sessionName = sessionType?.toUpperCase() || '';
+  }
+  let cleanTitle = raceTitle || '';
+  cleanTitle = cleanTitle.replace(/ - (sprint|race|practice_[123])$/, '');
+  return `${cleanTitle} ${sessionName}`.trim();
+};
 
   const getSubtitle = () => {
     if (viewMode === 'pace') {
@@ -454,6 +535,8 @@ const onExportHistory = async () => {
         case 'table': return 'FASTEST LAPS TABLE';
         default: return '';
       }
+    } else if (viewMode === 'maxSpeed') {
+      return 'MAX SPEED';
     } else {
       return 'FAST RESULT';
     }
@@ -643,15 +726,118 @@ const onExportHistory = async () => {
           dataSource={allSectorsDataSource}
         />
       ) : (
-        <BestSectorsMap
+         <AllSectorsMap  // ← изменено с BestSectorsMap на AllSectorsMap
           raceTitle={raceTitle}
-          year={year}
-          sessionType={sessionType}
-          sectorData={sectorData}  // пока используем старые данные лучших секторов, позже заменим на медианные
-          selectedDrivers={selectedDrivers}
-          isLoading={sectorDataLoading}
+    year={year}
+    sessionType={sessionType}
+    selectedDrivers={selectedDrivers}
+    dataSource={allSectorsDataSource}
         />
       )}
+    </>
+  );
+} else if (viewMode === 'maxSpeed') {
+  if (maxSpeedLoading) {
+    return <Box sx={{ textAlign: 'center', py: 4 }}><CircularProgress /><Typography>Загрузка...</Typography></Box>;
+  }
+  if (!maxSpeedData || maxSpeedData.length === 0) {
+    return <Box sx={{ textAlign: 'center', py: 4 }}>Нет данных о максимальных скоростях</Box>;
+  }
+
+  // Очищаем интервалы от пробелов
+  const cleanData = maxSpeedData.map(row => ({
+    ...row,
+    Interval: row.Interval ? row.Interval.trim() : 'Unknown'
+  }));
+
+  // Получаем уникальные интервалы
+  const intervals = [...new Set(cleanData.map(row => row.Interval))];
+
+  // 🔥 ФУНКЦИЯ ДЛЯ СОПОСТАВЛЕНИЯ ИМЕН ИЗ CSV С КОДАМИ
+  const getDriverCodeFromName = (driverName: string): string => {
+    // Ищем в driverCodeToFullName по полному имени
+    for (const [code, fullName] of Object.entries(driverCodeToFullName)) {
+      if (fullName === driverName) {
+        return code;
+      }
+    }
+    // Если не нашли, пробуем по фамилии
+    const parts = driverName.split(' ');
+    const lastName = parts[parts.length - 1];
+    for (const [code, fullName] of Object.entries(driverCodeToFullName)) {
+      if (fullName.includes(lastName)) {
+        return code;
+      }
+    }
+    return 'UNK';
+  };
+
+  // Группируем по Driver и интервалу
+  const driverSpeeds: { [interval: string]: { [driver: string]: number } } = {};
+
+  cleanData.forEach(row => {
+    const speed = parseFloat(row.Speed);
+    const interval = row.Interval || 'Unknown';
+    if (row.Driver && !isNaN(speed)) {
+      if (!driverSpeeds[interval]) {
+        driverSpeeds[interval] = {};
+      }
+      // Сохраняем по полному имени
+      if (!driverSpeeds[interval][row.Driver] || speed > driverSpeeds[interval][row.Driver]) {
+        driverSpeeds[interval][row.Driver] = speed;
+      }
+    }
+  });
+
+  // 🔥 ФИЛЬТРУЕМ ПО ВЫБРАННЫМ ГОНЩИКАМ ПО КОДАМ
+  const chartData: { driver: string; maxSpeed: number; maxSpeedFormatted: string; interval: string }[] = [];
+
+  Object.keys(driverSpeeds).forEach(interval => {
+    Object.keys(driverSpeeds[interval]).forEach(driverFullName => {
+      // Получаем код гонщика из полного имени
+      const driverCode = getDriverCodeFromName(driverFullName);
+      // Проверяем, есть ли этот код в выбранных
+      if (selectedDrivers.includes(driverCode)) {
+        chartData.push({
+          driver: driverFullName,
+          maxSpeed: driverSpeeds[interval][driverFullName],
+          maxSpeedFormatted: `${driverSpeeds[interval][driverFullName].toFixed(1)} km/h`,
+          interval: interval
+        });
+      }
+    });
+  });
+
+  console.log('Chart data:', chartData);
+
+  if (chartData.length === 0) {
+    return (
+      <Box sx={{ textAlign: 'center', py: 4 }}>
+        <Typography>Нет данных для выбранных гонщиков</Typography>
+        <Typography variant="caption" sx={{ display: 'block', mt: 1, color: '#666' }}>
+          Доступные гонщики: {Object.keys(driverSpeeds['SPEED TRAP'] || {}).join(', ')}
+        </Typography>
+        <Typography variant="caption" sx={{ display: 'block', color: '#666' }}>
+          Выбраны: {selectedDrivers.join(', ')}
+        </Typography>
+      </Box>
+    );
+  }
+
+  return (
+    <>
+      <Box sx={{ mb: 2, textAlign: 'center' }}>
+      </Box>
+      <MaxSpeedChart
+  data={chartData}
+  colorPalette={colorPalette}
+  formatSpeed={(speed) => `${speed.toFixed(1)} km/h`}
+  domain={['auto', 'auto']}
+  availableIntervals={intervals}
+  raceTitle={raceTitle}  // ✅ ДОБАВИТЬ
+  year={year}
+  selectedDrivers={selectedDrivers}// ✅ ДОБАВИТЬ
+/>
     </>
   );
 } else {
@@ -727,7 +913,8 @@ const onExportHistory = async () => {
             { value: 'pace', label: 'PACE' },
             { value: 'bestLaps', label: 'BEST LAPS' },
             { value: 'bestSectors', label: 'BEST SECTORS' },
-            { value: 'allSectors', label: 'ALL SECTORS' }
+            { value: 'allSectors', label: 'ALL SECTORS' },
+            { value: 'maxSpeed', label: 'MAX SPEED' }
           ]}
         />
 
@@ -805,6 +992,18 @@ const onExportHistory = async () => {
     <ViewToggle
       value={allSectorsDataSource}
       onChange={(val) => setAllSectorsDataSource(val as 'race' | 'qualifying')}
+      options={[
+        { value: 'race', label: 'RACE DATA' },
+        { value: 'qualifying', label: 'QUALIFYING DATA' },
+      ]}
+    />
+  </>
+)}
+{viewMode === 'maxSpeed' && (
+  <>
+    <ViewToggle
+      value={maxSpeedDataSource}
+      onChange={(val) => setMaxSpeedDataSource(val as 'race' | 'qualifying')}
       options={[
         { value: 'race', label: 'RACE DATA' },
         { value: 'qualifying', label: 'QUALIFYING DATA' },

@@ -9,6 +9,7 @@ import {
   Tooltip,
   ResponsiveContainer,
   Cell,
+  LabelList,
 } from 'recharts';
 import {
   Box,
@@ -61,6 +62,43 @@ const getDriverCode = (driverName: string): string => {
   const nameParts = driverName.split(' ');
   const lastName = nameParts[nameParts.length - 1];
   return lastName.slice(0, 3).toUpperCase();
+};
+
+// Функция для определения размера шрифта в зависимости от количества гонщиков
+const getLabelFontSize = (driverCount: number): number => {
+  if (driverCount <= 6) return 30;
+  if (driverCount <= 12) return 25;
+  if (driverCount <= 16) return 20;
+  return 15;
+};
+
+// Кастомный рендерер для меток справа от бара
+const renderCustomizedLabel = (props: any) => {
+  const { x, y, width, height, value, driverCount } = props;
+  if (!value) return null;
+
+  const offset = 8;
+  const labelX = x + width + offset;
+  const labelY = y + height / 2;
+  const fontSize = getLabelFontSize(driverCount);
+
+  return (
+    <text
+      x={labelX}
+      y={labelY}
+      textAnchor="start"
+      dominantBaseline="middle"
+      fill="#ffffff"
+      fontSize={fontSize}
+      fontWeight="bold"
+      fontFamily={CHART_FONT_FAMILY}
+      stroke="#000000"
+      strokeWidth={0}
+      paintOrder="stroke"
+    >
+      {value}
+    </text>
+  );
 };
 
 const BestLapsChart: React.FC<BestLapsChartProps> = ({
@@ -207,23 +245,18 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
                       {row.Driver}
                     </Typography>
 
-                    {/* Эмблема */}
-                    <Box
-                      component="img"
-                      src={getDriverEmblem(driverCode)}
-                      sx={{
-                        height: 24,
-                        width: 'auto',
-                        objectFit: 'contain',
-                        display: 'block',
-                        my: 'auto',
-                        margin: '0 auto',
-                        alignSelf: 'center',
-                      }}
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).style.display = 'none';
-                      }}
-                    />
+                    {/* Эмблема - исправлено как в RaceResultTable */}
+<Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+  <Box
+    component="img"
+    src={getDriverEmblem(driverCode)}
+    sx={{
+      height: 24,
+      width: 'auto',
+      objectFit: 'contain',
+    }}
+  />
+</Box>
 
                     {/* Время */}
                     <Typography sx={{
@@ -285,7 +318,6 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
             </Box>
           )}
 
-          {/* Футер */}
           <Box sx={{ mt: 2, pt: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <Typography sx={{ color: '#aaa', fontSize: '0.5rem', fontFamily: CHART_FONT_FAMILY }}>
               F1Party Dashboard
@@ -301,6 +333,8 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
         color: getDriverColor(getDriverCode(item.driver), year || '2026')
       }));
       preparedData.sort((a, b) => a.time - b.time);
+      const driverCount = preparedData.length;
+      const rightMargin = 150; // Увеличенный правый отступ для меток
 
       return (
         <>
@@ -308,7 +342,7 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
             <ComposedChart
               data={preparedData}
               layout="vertical"
-              margin={{ top: 20, right: 80, left: 80, bottom: 40 }}
+              margin={{ top: 20, right: rightMargin, left: 80, bottom: 40 }}
             >
               <CartesianGrid/>
               <XAxis
@@ -346,282 +380,280 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
                 minTickGap={0}
               />
               <Tooltip
-  content={({ active, payload }) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload;
-      return (
-        <Box sx={{ bgcolor: 'white', p: 1.5, border: '1px solid #ddd', borderRadius: 1, boxShadow: 2 }}>
-          <Typography variant="body2" fontWeight="bold" sx={{ color: data.color, fontFamily: CHART_FONT_FAMILY }}>
-            {data.driver}
-          </Typography>
-          <Typography variant="body2" sx={{ fontFamily: CHART_FONT_FAMILY }}>
-            Lap: {data.lap}
-          </Typography>
-          <Typography variant="body2" sx={{ fontWeight: 'bold', color: data.color, fontFamily: CHART_FONT_FAMILY }}>
-            Time: {data.timeFormatted}
-          </Typography>
-        </Box>
-      );
-    }
-    return null;
-  }}
-/>
-<Bar dataKey="time" name="Лучший круг" barSize={getBarSize()}>
-  {preparedData.map((entry, index) => (
-    <Cell key={`cell-${index}`} fill={entry.color} />
-  ))}
-</Bar>
+                content={({ active, payload }) => {
+                  if (active && payload && payload.length) {
+                    const data = payload[0].payload;
+                    return (
+                      <Box sx={{ bgcolor: 'white', p: 1.5, border: '1px solid #ddd', borderRadius: 1, boxShadow: 2 }}>
+                        <Typography variant="body2" fontWeight="bold" sx={{ color: data.color, fontFamily: CHART_FONT_FAMILY }}>
+                          {data.driver}
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontFamily: CHART_FONT_FAMILY }}>
+                          Lap: {data.lap}
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 'bold', color: data.color, fontFamily: CHART_FONT_FAMILY }}>
+                          Time: {data.timeFormatted}
+                        </Typography>
+                      </Box>
+                    );
+                  }
+                  return null;
+                }}
+              />
+              <Bar dataKey="time" name="Лучший круг" barSize={getBarSize()}>
+                <LabelList
+                  dataKey="timeFormatted"
+                  content={(props) => renderCustomizedLabel({ ...props, driverCount })}
+                />
+                {preparedData.map((entry, index) => (
+                  <Cell key={`cell-${index}`} fill={entry.color} />
+                ))}
+              </Bar>
             </ComposedChart>
           </ResponsiveContainer>
 
           <Box
-  sx={{
-    width: '100%',
-    display: 'flex',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 1.0,
-    mt: 0,
-  }}
->
-  {preparedData.map((item) => {
-    const textColor = getTextColor(item.color);
-    return (
-      <Box
-        key={item.driver}
-        sx={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 1,
-          px: 2,
-          py: 0.3,
-          borderRadius: 1,
-          bgcolor: item.color,
-          boxShadow: '0 1px 2px rgba(0,0,0,0.3)',
-        }}
-      >
-        <Typography variant="caption" sx={{ fontFamily: CHART_FONT_FAMILY, fontSize: '0.8rem', color: textColor, fontWeight: 600 }}>
-          {item.driver}
-        </Typography>
-        <Typography variant="caption" sx={{ fontFamily: CHART_FONT_FAMILY, fontSize: '0.75rem', color: textColor }}>
-          ({item.timeFormatted})
-        </Typography>
-      </Box>
-    );
-  })}
-</Box>
+            sx={{
+              width: '100%',
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'center',
+              alignItems: 'center',
+              gap: 1.0,
+              mt: 0,
+            }}
+          >
+            {preparedData.map((item) => {
+              const textColor = getTextColor(item.color);
+              return (
+                <Box
+                  key={item.driver}
+                  sx={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 1,
+                    px: 2,
+                    py: 0.3,
+                    borderRadius: 1,
+                    bgcolor: item.color,
+                    boxShadow: '0 1px 2px rgba(0,0,0,0.3)',
+                  }}
+                >
+                  <Typography variant="caption" sx={{ fontFamily: CHART_FONT_FAMILY, fontSize: '0.8rem', color: textColor, fontWeight: 600 }}>
+                    {item.driver}
+                  </Typography>
+                  <Typography variant="caption" sx={{ fontFamily: CHART_FONT_FAMILY, fontSize: '0.75rem', color: textColor }}>
+                    ({item.timeFormatted})
+                  </Typography>
+                </Box>
+              );
+            })}
+          </Box>
         </>
       );
     }
 
     // stars mode - график с эволюцией времени по кругам
     return (
-  <>
-    {bestLapsData.length > 0 ? (
       <>
-        <ResponsiveContainer width="100%" height={500}>
-          <ComposedChart data={chartData} margin={{ top: 20, right: 40, left: 30, bottom: 40 }}>
-            <CartesianGrid/>
-            <XAxis
-              dataKey="lap"
-              label={{
-                value: 'LAP NUMBER',
-                position: 'insideBottom',
-                offset: -10,
-                fontSize: 11,
-                fontFamily: CHART_FONT_FAMILY,
-                fontWeight: 600,
-                fill: '#333'
+        {bestLapsData.length > 0 ? (
+          <>
+            <ResponsiveContainer width="100%" height={500}>
+              <ComposedChart data={chartData} margin={{ top: 20, right: 40, left: 30, bottom: 40 }}>
+                <CartesianGrid/>
+                <XAxis
+                  dataKey="lap"
+                  label={{
+                    value: 'LAP NUMBER',
+                    position: 'insideBottom',
+                    offset: -10,
+                    fontSize: 11,
+                    fontFamily: CHART_FONT_FAMILY,
+                    fontWeight: 600,
+                    fill: '#333'
+                  }}
+                  tick={{
+                    fontSize: 10,
+                    fontFamily: CHART_FONT_FAMILY,
+                    fontWeight: 500,
+                    fill: '#555'
+                  }}
+                  interval={Math.floor(chartData.length / 15)}
+                />
+                <YAxis
+                  tickFormatter={formatTime}
+                  domain={yDomain}
+                  label={{
+                    value: 'LAP TIME',
+                    angle: -90,
+                    position: 'insideLeft',
+                    offset: -10,
+                    fontSize: 11,
+                    fontFamily: CHART_FONT_FAMILY,
+                    fontWeight: 600,
+                    fill: '#333'
+                  }}
+                  tick={{
+                    fontSize: 10,
+                    fontFamily: CHART_FONT_FAMILY,
+                    fontWeight: 500,
+                    fill: '#555'
+                  }}
+                />
+                <Tooltip
+                  content={({ active, payload, label }) => {
+                    if (active && payload && payload.length) {
+                      return (
+                        <Box sx={{ bgcolor: 'white', p: 1.5, border: '1px solid #ccc', borderRadius: 1, boxShadow: 1 }}>
+                          <Typography variant="body2" fontWeight="bold" sx={{ fontFamily: CHART_FONT_FAMILY, mb: 0.5 }}>
+                            LAP {label}
+                          </Typography>
+                          {payload.map((entry: any, index: number) => (
+                            <Typography key={index} variant="body2" sx={{ color: entry.color, fontFamily: CHART_FONT_FAMILY }}>
+                              {entry.name}: {formatTime(entry.value)}
+                            </Typography>
+                          ))}
+                        </Box>
+                      );
+                    }
+                    return null;
+                  }}
+                />
+                {(() => {
+                  const driversWithColors = selectedDrivers.map((driver) => {
+                    const driverCode = getDriverCode(driver);
+                    const color = getDriverColor(driverCode, year || '2026');
+                    return { driver, color };
+                  });
+
+                  driversWithColors.sort((a, b) => a.driver.localeCompare(b.driver));
+
+                  const colorOccurrence: { [key: string]: number } = {};
+                  const driversWithDash = driversWithColors.map(({ driver, color }) => {
+                    if (!colorOccurrence[color]) {
+                      colorOccurrence[color] = 0;
+                    }
+                    colorOccurrence[color]++;
+                    const isDash = colorOccurrence[color] > 1;
+                    return { driver, color, isDash };
+                  });
+
+                  return driversWithDash.map(({ driver, color, isDash }) => {
+                    const needsOutline = getTextColor(color) === '#000';
+                    const bestLapNum = bestLapNumByDriver.get(driver);
+
+                    return (
+                      <Line
+                        key={driver}
+                        type="monotone"
+                        dataKey={driver}
+                        stroke={color}
+                        strokeWidth={2}
+                        strokeDasharray={isDash ? '5 5' : 'none'}
+                        dot={(dotProps: any) => {
+                          const lap = dotProps?.payload?.lap;
+                          if (bestLapNum === undefined || lap !== bestLapNum) return null;
+                          const { cx, cy } = dotProps;
+                          if (typeof cx !== 'number' || typeof cy !== 'number') return null;
+                          return (
+                            <g transform={`translate(${cx},${cy}) scale(1.25)`}>
+                              <polygon
+                                points="0,-8 2.35,-2.4 8,-2.35 3.2,1.4 4.8,7.8 0,4.8 -4.8,7.8 -3.2,1.4 -8,-2.35 -2.35,-2.4"
+                                fill={color}
+                                stroke={isDash ? '#333' : 'white'}
+                                strokeWidth={isDash ? 1.0 : 1.0}
+                                strokeDasharray={isDash ? '2 1' : 'none'}
+                              />
+                            </g>
+                          );
+                        }}
+                        activeDot={{ r: 7, fill: color, stroke: needsOutline ? '#333' : 'white', strokeWidth: 2 }}
+                        connectNulls={false}
+                      />
+                    );
+                  });
+                })()}
+              </ComposedChart>
+            </ResponsiveContainer>
+
+            <Box
+              sx={{
+                width: '100%',
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'center',
+                alignItems: 'center',
+                gap: 1,
+                mt: -1,
+                pt: 1,
               }}
-              tick={{
-                fontSize: 10,
-                fontFamily: CHART_FONT_FAMILY,
-                fontWeight: 500,
-                fill: '#555'
-              }}
-              interval={Math.floor(chartData.length / 15)}
-            />
-            <YAxis
-              tickFormatter={formatTime}
-              domain={yDomain}
-              label={{
-                value: 'LAP TIME',
-                angle: -90,
-                position: 'insideLeft',
-                offset: -10,
-                fontSize: 11,
-                fontFamily: CHART_FONT_FAMILY,
-                fontWeight: 600,
-                fill: '#333'
-              }}
-              tick={{
-                fontSize: 10,
-                fontFamily: CHART_FONT_FAMILY,
-                fontWeight: 500,
-                fill: '#555'
-              }}
-            />
-            <Tooltip
-              content={({ active, payload, label }) => {
-                if (active && payload && payload.length) {
+            >
+              {(() => {
+                const driversWithColors = selectedDrivers.map((driver) => {
+                  const driverCode = getDriverCode(driver);
+                  const color = getDriverColor(driverCode, year || '2026');
+                  return { driver, color };
+                });
+
+                driversWithColors.sort((a, b) => a.driver.localeCompare(b.driver));
+
+                const colorOccurrence: { [key: string]: number } = {};
+                const driversWithDash = driversWithColors.map(({ driver, color }) => {
+                  if (!colorOccurrence[color]) {
+                    colorOccurrence[color] = 0;
+                  }
+                  colorOccurrence[color]++;
+                  const isDash = colorOccurrence[color] > 1;
+                  return { driver, color, isDash };
+                });
+
+                return driversWithDash.map(({ driver, color, isDash }) => {
+                  const textColor = getTextColor(color);
+                  const bestLapEntry = bestLapsData.find(d => d.driver === driver);
+
+                  let borderStyle = 'none';
+                  if (isDash) {
+                    borderStyle = `2px dashed #333`;
+                  }
+
                   return (
-                    <Box sx={{ bgcolor: 'white', p: 1.5, border: '1px solid #ccc', borderRadius: 1, boxShadow: 1 }}>
-                      <Typography variant="body2" fontWeight="bold" sx={{ fontFamily: CHART_FONT_FAMILY, mb: 0.5 }}>
-                        LAP {label}
+                    <Box
+                      key={driver}
+                      sx={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 1,
+                        px: 1.5,
+                        py: 0.3,
+                        borderRadius: 1,
+                        bgcolor: color,
+                        border: borderStyle,
+                        boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
+                      }}
+                    >
+                      <Typography variant="caption" sx={{ fontFamily: CHART_FONT_FAMILY, fontSize: '0.75rem', color: textColor, fontWeight: 500 }}>
+                        {driver}
                       </Typography>
-                      {payload.map((entry: any, index: number) => (
-                        <Typography key={index} variant="body2" sx={{ color: entry.color, fontFamily: CHART_FONT_FAMILY }}>
-                          {entry.name}: {formatTime(entry.value)}
+                      {bestLapEntry && (
+                        <Typography variant="caption" sx={{ fontFamily: CHART_FONT_FAMILY, fontSize: '0.65rem', color: textColor }}>
+                          ({bestLapEntry.timeFormatted})
                         </Typography>
-                      ))}
+                      )}
                     </Box>
                   );
-                }
-                return null;
-              }}
-            />
-            {(() => {
-              // Подготавливаем данные с цветами гонщиков как в PaceChart
-              const driversWithColors = selectedDrivers.map((driver) => {
-                const driverCode = getDriverCode(driver);
-                const color = getDriverColor(driverCode, year || '2026');
-                return { driver, color };
-              });
-
-              // Сортируем гонщиков
-              driversWithColors.sort((a, b) => a.driver.localeCompare(b.driver));
-
-              // Для каждого гонщика определяем, является ли его цвет дублирующимся
-              const colorOccurrence: { [key: string]: number } = {};
-              const driversWithDash = driversWithColors.map(({ driver, color }) => {
-                if (!colorOccurrence[color]) {
-                  colorOccurrence[color] = 0;
-                }
-                colorOccurrence[color]++;
-                const isDash = colorOccurrence[color] > 1;
-                return { driver, color, isDash };
-              });
-
-              return driversWithDash.map(({ driver, color, isDash }) => {
-                const needsOutline = getTextColor(color) === '#000';
-                const bestLapNum = bestLapNumByDriver.get(driver);
-
-                return (
-                  <Line
-                    key={driver}
-                    type="monotone"
-                    dataKey={driver}
-                    stroke={color}
-                    strokeWidth={2}
-                    strokeDasharray={isDash ? '5 5' : 'none'}
-                    dot={(dotProps: any) => {
-                      const lap = dotProps?.payload?.lap;
-                      if (bestLapNum === undefined || lap !== bestLapNum) return null;
-                      const { cx, cy } = dotProps;
-                      if (typeof cx !== 'number' || typeof cy !== 'number') return null;
-                      return (
-                        <g transform={`translate(${cx},${cy}) scale(1.25)`}>
-                        <polygon
-    points="0,-8 2.35,-2.4 8,-2.35 3.2,1.4 4.8,7.8 0,4.8 -4.8,7.8 -3.2,1.4 -8,-2.35 -2.35,-2.4"
-    fill={color}
-    stroke={isDash ? '#333' : 'white'}
-    strokeWidth={isDash ? 1.0 : 1.0}
-    strokeDasharray={isDash ? '2 1' : 'none'}
-  />
-</g>
-
-                      );
-                    }}
-                    activeDot={{ r: 7, fill: color, stroke: needsOutline ? '#333' : 'white', strokeWidth: 2 }}
-                    connectNulls={false}
-                  />
-                );
-              });
-            })()}
-          </ComposedChart>
-        </ResponsiveContainer>
-
-        {/* Легенда как в PaceChart */}
-        <Box
-          sx={{
-            width: '100%',
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'center',
-            alignItems: 'center',
-            gap: 1,
-            mt: -1,
-            pt: 1,
-          }}
-        >
-          {(() => {
-            // Подготавливаем данные с цветами гонщиков
-            const driversWithColors = selectedDrivers.map((driver) => {
-              const driverCode = getDriverCode(driver);
-              const color = getDriverColor(driverCode, year || '2026');
-              return { driver, color };
-            });
-
-            driversWithColors.sort((a, b) => a.driver.localeCompare(b.driver));
-
-            const colorOccurrence: { [key: string]: number } = {};
-            const driversWithDash = driversWithColors.map(({ driver, color }) => {
-              if (!colorOccurrence[color]) {
-                colorOccurrence[color] = 0;
-              }
-              colorOccurrence[color]++;
-              const isDash = colorOccurrence[color] > 1;
-              return { driver, color, isDash };
-            });
-
-            return driversWithDash.map(({ driver, color, isDash }) => {
-              const textColor = getTextColor(color);
-              const bestLapEntry = bestLapsData.find(d => d.driver === driver);
-
-              let borderStyle = 'none';
-              if (isDash) {
-                borderStyle = `2px dashed #333`;
-              }
-
-              return (
-                <Box
-                  key={driver}
-                  sx={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 1,
-                    px: 1.5,
-                    py: 0.3,
-                    borderRadius: 1,
-                    bgcolor: color,
-                    border: borderStyle,
-                    boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
-                  }}
-                >
-                  <Typography variant="caption" sx={{ fontFamily: CHART_FONT_FAMILY, fontSize: '0.75rem', color: textColor, fontWeight: 500 }}>
-                    {driver}
-                  </Typography>
-                  {bestLapEntry && (
-                    <Typography variant="caption" sx={{ fontFamily: CHART_FONT_FAMILY, fontSize: '0.65rem', color: textColor }}>
-                      ({bestLapEntry.timeFormatted})
-                    </Typography>
-                  )}
-                </Box>
-              );
-            });
-          })()}
-        </Box>
+                });
+              })()}
+            </Box>
+          </>
+        ) : (
+          <Box sx={{ textAlign: 'center', py: 8 }}>
+            <Typography color="text.secondary" sx={{ fontFamily: CHART_FONT_FAMILY }}>
+              Нет данных о лучших кругах для выбранных гонщиков
+            </Typography>
+          </Box>
+        )}
       </>
-    ) : (
-      <Box sx={{ textAlign: 'center', py: 8 }}>
-        <Typography color="text.secondary" sx={{ fontFamily: CHART_FONT_FAMILY }}>
-          Нет данных о лучших кругах для выбранных гонщиков
-        </Typography>
-      </Box>
-    )}
-  </>
-);
+    );
   };
 
   return (

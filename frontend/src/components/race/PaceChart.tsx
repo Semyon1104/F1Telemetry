@@ -90,7 +90,7 @@ const PaceChart: React.FC<PaceChartProps> = ({
     <>
       <ResponsiveContainer width="100%" height={600}>
         <ComposedChart data={data} margin={{ top: 20, right: 40, left: 30, bottom: 40 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#666" strokeWidth={0.2}  />
+          <CartesianGrid strokeDasharray="3 3" stroke="#666" strokeWidth={0.0}  />
           <XAxis
             dataKey="lap"
             label={{
@@ -169,7 +169,7 @@ const PaceChart: React.FC<PaceChartProps> = ({
           // Приоритет: пунктирная обводка (для дубликатов) важнее, чем обводка для светлых цветов
           let borderStyle = 'none';
 if (isDash) {
-  borderStyle = `2px dashed #333`;  // всегда чёрный для пунктира
+  borderStyle = `4px dashed #333`;  // всегда чёрный для пунктира
 } else if (needsOutline) {
 
 }

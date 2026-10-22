@@ -342,8 +342,14 @@ def process_all_lap_files(data_dir: Path, year_filter=None, race_filter=None, se
         folders_to_check = ['race']
     elif session_filter == 'sprint':
         folders_to_check = ['sprint']
+    elif session_filter == 'practice_1':
+        folders_to_check = ['practice_1']  # практики используют ту же логику, что и гонка
+    elif session_filter == 'practice_2':
+        folders_to_check = ['practice_2']
+    elif session_filter == 'practice_3':
+        folders_to_check = ['practice_3']
     else:
-        folders_to_check = ['race', 'sprint']
+        folders_to_check = ['race', 'sprint', 'practice_1', 'practice_2', 'practice_3']
 
 
     print(f"\n{'=' * 60}")
@@ -436,7 +442,7 @@ def main():
     parser = argparse.ArgumentParser(description='Парсинг покруговки F1')
     parser.add_argument('--year', help='Год (например 2025)')
     parser.add_argument('--race', help='Имя папки этапа (например "24. Абу-Даби (Яс Марина)")')
-    parser.add_argument('--session', help='Тип сессии (race/sprint/qualifying/sprint_qualifying)')
+    parser.add_argument('--session', help='Тип сессии (race/sprint/qualifying/sprint_qualifying/practice_1/practice_2/practice_3)')
     parser.add_argument('--all', action='store_true', help='Обработать все данные')
     args = parser.parse_args()
 

@@ -4,15 +4,6 @@ import {
   Box,
   Typography,
   CircularProgress,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-  useMediaQuery,
-  useTheme,
 } from '@mui/material';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
 
@@ -115,8 +106,6 @@ const BestSectorsStats: React.FC<BestSectorsStatsProps> = ({
   const [sectorData, setSectorData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
 
   const getCsvUrl = () => {
     if (!raceTitle || !year) return null;
@@ -252,30 +241,6 @@ const BestSectorsStats: React.FC<BestSectorsStatsProps> = ({
     return result;
   }, [sectorData, selectedDrivers]);
 
-  // Таблица "BEST DOMINATION" (лучший процент каждого гонщика, без нулевых)
-  const bestDomination = useMemo(() => {
-    if (!dominationStats.length) return [];
-    return dominationStats
-      .map(row => {
-        const entries = [
-          { name: 'SECTOR 1', value: row.s1 },
-          { name: 'SECTOR 2', value: row.s2 },
-          { name: 'SECTOR 3', value: row.s3 },
-          { name: 'TOTAL TIME', value: row.lap },
-        ];
-        const best = entries.reduce((max, curr) => (curr.value > max.value ? curr : max), entries[0]);
-        if (best.value <= 0) return null;
-        return {
-          driverCode: row.driverCode,
-          bestName: best.name,
-          bestValue: best.value,
-          bestFormatted: best.value.toFixed(1),
-        };
-      })
-      .filter(Boolean);
-  }, [dominationStats]);
-
-  // Таблица "BEST DOMINATOR" (лучший гонщик по каждой метрике)
   const bestPerMetric = useMemo(() => {
     if (!dominationStats.length) return [];
     const metrics = [
@@ -303,63 +268,101 @@ const BestSectorsStats: React.FC<BestSectorsStatsProps> = ({
     });
   }, [dominationStats]);
 
-  // Компонент таблицы для унификации
+  const getGridTemplate = (headersCount: number): string => {
+    if (headersCount === 5) {
+      return '0.4fr 0.8fr 0.8fr 0.8fr 0.8fr';
+    }
+    if (headersCount === 3) {
+      return '0.5fr 1fr 0.9fr';
+    }
+    return `repeat(${headersCount}, 1fr)`;
+  };
+
   const renderTable = (
     title: string | null,
     headers: string[],
     rows: { cells: React.ReactNode[]; driverCode?: string }[],
     alignRight: boolean[] = []
-  ) => (
-    <TableContainer component={Paper} sx={{ bgcolor: '#cfcfcf', borderRadius: 2, overflow: 'hidden', height: '100%' }}>
-      {title && (
-        <Box sx={{ bgcolor: '#1a1a1a', py: 0.8, px: 2 }}>
-          <Typography sx={{ color: '#fff', fontWeight: TYPOGRAPHY.weight.header, fontSize: TYPOGRAPHY.size.header, fontFamily: TYPOGRAPHY.family.accent }}>
-            {title}
-          </Typography>
-        </Box>
-      )}
-      <Table size="small">
-        <TableHead>
-          <TableRow sx={{ bgcolor: '#1a1a1a' }}>
+  ) => {
+    const gridTemplate = getGridTemplate(headers.length);
+    const gap = 4;
+
+    return (
+      <Box sx={{ mb: 3 }}>
+
+        <Box sx={{ maxWidth: '650px', mr: 'auto' }}>
+          {/* Заголовки таблицы */}
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: gridTemplate,
+              gap: `${gap}px`,
+              bgcolor: '#1a1a1a',
+              borderRadius: 2,
+              mb: 1,
+              px: 2,
+              py: 0.8,
+            }}
+          >
             {headers.map((h, idx) => (
-              <TableCell
-                key={idx}
-                align={alignRight[idx] ? 'right' : 'left'}
-                sx={{ color: '#fff', fontWeight: TYPOGRAPHY.weight.header, fontSize: TYPOGRAPHY.size.header, fontFamily: TYPOGRAPHY.family.accent, letterSpacing: TYPOGRAPHY.letterSpacing.header }}
-              >
-                {h}
-              </TableCell>
-            ))}
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.map((row, idx) => {
-            const bgColor = row.driverCode ? getDriverColor(row.driverCode, year || '2026') : '#cfcfcf';
-            const textColor = getTextColor(bgColor);
-            return (
-              <TableRow
+              <Typography
                 key={idx}
                 sx={{
-                  background: row.driverCode ? `linear-gradient(90deg, ${bgColor}cc 0%, ${bgColor} 60%, ${bgColor} 60%, ${bgColor}ff 100%)` : '#cfcfcf',
-                  '&:last-child td, &:last-child th': { border: 0 },
+                  color: '#fff',
+                  fontWeight: TYPOGRAPHY.weight.header,
+                  fontSize: TYPOGRAPHY.size.header,
+                  fontFamily: TYPOGRAPHY.family.accent,
+                  letterSpacing: TYPOGRAPHY.letterSpacing.header,
+                  textAlign: 'center',
                 }}
               >
-                {row.cells.map((cell, i) => (
-                  <TableCell
-                    key={i}
-                    align={alignRight[i] ? 'right' : 'left'}
-                    sx={{ color: textColor, fontSize: TYPOGRAPHY.size.time, fontFamily: TYPOGRAPHY.family.mono, fontWeight: TYPOGRAPHY.weight.time }}
-                  >
-                    {cell}
-                  </TableCell>
-                ))}
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </TableContainer>
-  );
+                {h}
+              </Typography>
+            ))}
+          </Box>
+
+          {/* Строки данных */}
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: `${gap}px` }}>
+            {rows.map((row, idx) => {
+              const bgColor = row.driverCode ? getDriverColor(row.driverCode, year || '2026') : '#cfcfcf';
+              const textColor = getTextColor(bgColor);
+
+              return (
+                <Box
+                  key={idx}
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: gridTemplate,
+                    gap: `${gap}px`,
+                    bgcolor: bgColor,
+                    px: 1,
+                    py: 1,
+                    borderRadius: 2,
+                    background: row.driverCode ? `linear-gradient(90deg, ${bgColor}cc 0%, ${bgColor} 60%, ${bgColor} 60%, ${bgColor}ff 100%)` : bgColor,
+                  }}
+                >
+                  {row.cells.map((cell, i) => (
+                    <Typography
+                      key={i}
+                      sx={{
+                        color: textColor,
+                        fontSize: i === 0 ? TYPOGRAPHY.size.driver : TYPOGRAPHY.size.time,
+                        fontFamily: TYPOGRAPHY.family.mono,
+                        fontWeight: i === 0 ? TYPOGRAPHY.weight.driver : TYPOGRAPHY.weight.time,
+                        textAlign: 'center',
+                      }}
+                    >
+                      {cell}
+                    </Typography>
+                  ))}
+                </Box>
+              );
+            })}
+          </Box>
+        </Box>
+      </Box>
+    );
+  };
 
   if (externalLoading || loading) {
     return (
@@ -397,8 +400,7 @@ const BestSectorsStats: React.FC<BestSectorsStatsProps> = ({
     );
   }
 
-  // Подготовка данных для трёх таблиц
-  const fullTableHeaders = ['DRIVER', 'SECTOR 1 (%)', 'SECTOR 2 (%)', 'SECTOR 3 (%)', 'LAP TIME (%)'];
+  const fullTableHeaders = ['DRIVER', 'SECTOR 1', 'SECTOR 2', 'SECTOR 3', 'LAP TIME'];
   const fullTableRows = dominationStats.map(row => ({
     driverCode: row.driverCode,
     cells: [
@@ -409,53 +411,18 @@ const BestSectorsStats: React.FC<BestSectorsStatsProps> = ({
       `${row.lapFormatted}%`,
     ],
   }));
-  const fullAlignRight = [false, true, true, true, true];
 
-  const bestPerMetricHeaders = ['BEST DOMINATOR', 'DRIVER', 'VALUE (%)'];
+  const bestPerMetricHeaders = ['BEST DOMINATOR', 'DRIVER', 'DOMINATION'];
   const bestPerMetricRows = bestPerMetric.map(m => ({
     driverCode: m.driverCode,
     cells: [m.metric, m.driverCode, `${m.formatted}%`],
   }));
-  const bestPerMetricAlign = [false, false, true];
-
-  const bestDominationHeaders = ['DRIVER', 'BEST DOMINATION', 'VALUE (%)'];
-  const bestDominationRows = bestDomination.map(d => ({
-    driverCode: d.driverCode,
-    cells: [d.driverCode, d.bestName, `${d.bestFormatted}%`],
-  }));
-  const bestDominationAlign = [false, false, true];
 
   return (
     <Box>
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
-          gap: 3,
-        }}
-      >
-        {/* Левый верхний: полная таблица */}
-        <Box sx={{ gridColumn: isMobile ? 'auto' : '1 / 2', gridRow: isMobile ? 'auto' : '1 / 2' }}>
-          {renderTable(null, fullTableHeaders, fullTableRows, fullAlignRight)}
-        </Box>
+      {renderTable(null, fullTableHeaders, fullTableRows, [])}
+      {renderTable('BEST DOMINATOR', bestPerMetricHeaders, bestPerMetricRows, [])}
 
-        {/* Правый верхний: BEST DOMINATOR */}
-        <Box sx={{ gridColumn: isMobile ? 'auto' : '2 / 3', gridRow: isMobile ? 'auto' : '1 / 2' }}>
-          {renderTable('BEST DOMINATOR', bestPerMetricHeaders, bestPerMetricRows, bestPerMetricAlign)}
-        </Box>
-
-        {/* Левый нижний: пустой (можно оставить для будущего) */}
-        <Box sx={{ gridColumn: isMobile ? 'auto' : '1 / 2', gridRow: isMobile ? 'auto' : '2 / 3' }}>
-          {/* Пустая ячейка – ничего не отображаем */}
-        </Box>
-
-        {/* Правый нижний: BEST DOMINATION (по гонщикам) */}
-        <Box sx={{ gridColumn: isMobile ? 'auto' : '2 / 3', gridRow: isMobile ? 'auto' : '2 / 3' }}>
-          {renderTable('BEST DOMINATION', bestDominationHeaders, bestDominationRows, bestDominationAlign)}
-        </Box>
-      </Box>
-
-      {/* Подпись */}
       <Box sx={{ mt: 2, pt: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Typography sx={{ color: '#aaa', fontSize: '0.5rem', fontFamily: TYPOGRAPHY.family.primary }}>
           F1Party Dashboard

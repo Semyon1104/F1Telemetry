@@ -198,12 +198,22 @@ def process_all_sector_analysis_files(data_dir: Path, year_filter=None, race_fil
         folders_to_check = {'qualifying': 'qualifying'}
     elif session_filter == 'sprint_qualifying':
         folders_to_check = {'sprint qualifying': 'qualifying'}
+    elif session_filter == 'practice_1':
+        folders_to_check = {'practice_1': 'qualifying'}
+    elif session_filter == 'practice_2':
+        folders_to_check = {'practice_2': 'qualifying'}
+    elif session_filter == 'practice_3':
+        folders_to_check = {'practice_3': 'qualifying'}
     else:
+        # Все папки, включая практики
         folders_to_check = {
             'race': 'race',
             'sprint': 'race',
             'qualifying': 'qualifying',
-            'sprint qualifying': 'qualifying'
+            'sprint qualifying': 'qualifying',
+            'practice_1': 'qualifying',
+            'practice_2': 'qualifying',
+            'practice_3': 'qualifying',
         }
 
     print(f"\n{'=' * 60}")
@@ -271,7 +281,7 @@ def main():
     parser = argparse.ArgumentParser(description='Парсинг sector analysis F1')
     parser.add_argument('--year', help='Год (например 2025)')
     parser.add_argument('--race', help='Имя папки этапа (например "24. Абу-Даби (Яс Марина)")')
-    parser.add_argument('--session', help='Тип сессии (race/sprint/qualifying/sprint_qualifying)')
+    parser.add_argument('--session', help='Тип сессии (race/sprint/qualifying/sprint_qualifying/practice_1/practice_2/practice_3)')
     parser.add_argument('--all', action='store_true', help='Обработать все данные')
     args = parser.parse_args()
 

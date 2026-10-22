@@ -178,7 +178,6 @@ def process_all_race_results(data_dir: Path, year_filter=None, race_filter=None,
 
                 if best_pdf:
                     print(f"   [FILE] Найден PDF: {best_pdf.name}")
-
                     df = parse_race_result(best_pdf)
 
                     if df is not None and not df.empty:
@@ -204,7 +203,7 @@ def main():
     parser = argparse.ArgumentParser(description='Парсинг результатов гонки F1')
     parser.add_argument('--year', help='Год (например 2025)')
     parser.add_argument('--race', help='Имя папки этапа (например "24. Абу-Даби (Яс Марина)")')
-    parser.add_argument('--session', help='Тип сессии (race/sprint/qualifying/sprint_qualifying)')
+    parser.add_argument('--session', help='Тип сессии (race/sprint/qualifying/sprint_qualifying/practice_1/practice_2/practice_3)')
     parser.add_argument('--all', action='store_true', help='Обработать все данные')
     args = parser.parse_args()
 

@@ -49,7 +49,6 @@ const getPositionColor = (position: string): string => {
   return '#ffffff';
 };
 
-// Обрезаем название этапа до символа '_'
 const trimRoundName = (round: string): string => {
   const underscoreIndex = round.indexOf('_');
   return underscoreIndex !== -1 ? round.substring(0, underscoreIndex) : round;
@@ -101,39 +100,39 @@ const PersonalChampionshipTable: React.FC<PersonalChampionshipTableProps> = ({
             const trimmedRound = trimRoundName(round);
             return (
               <TableRow key={round} sx={{ '& td': { borderBottom: 'none' } }}>
-                {/* Флаг в отдельной колонке */}
                 <TableCell
                   sx={{
-                    py: 0,
-                    px: 0.5,
-                    width: 20,
-                    textAlign: 'center',
+                    py: 0.2,
+                    px: 0,
+                    width: 10,
                   }}
                 >
-                  <Box component="img" src={getFlags(trimmedRound)} alt={trimmedRound} sx={{ height: 23, width: 'auto' }} />
+                  <Box component="img" src={getFlags(trimmedRound)} alt={trimmedRound} sx={{ height: 20, width: 'auto' }} />
                 </TableCell>
-                {/* Название этапа */}
                 <TableCell
                   sx={{
                     fontFamily: TYPOGRAPHY.family.mono,
                     fontWeight: 500,
-                    fontSize: '1rem',
+                    fontSize: '0.9rem',  // уменьшен шрифт
                     color: '#ffffff',
-                    py: 1.2,
-                    px: 0.5
+                    py: 0,
+                    px: 0.4,
+                    whiteSpace: 'nowrap',
                   }}
                 >
                   {trimmedRound}
                 </TableCell>
-                <TableCell align="center" sx={{ py: 0 }}>
+                <TableCell align="center" sx={{ py: 1, px: 0, width: 'auto' }}>
                   <Box
                     sx={{
                       display: 'inline-block',
                       fontFamily: TYPOGRAPHY.family.mono,
                       fontWeight: 600,
-                      fontSize: '1.2rem',
+                      fontSize: '1rem',
+                      lineHeight: 1.5,
                       color: color,
-                      px: 0.5,
+                      whiteSpace: 'nowrap',
+                      textAlign: 'left',
                     }}
                   >
                     {formatted}
@@ -150,52 +149,77 @@ const PersonalChampionshipTable: React.FC<PersonalChampionshipTableProps> = ({
   return (
     <Box
       sx={{
-        p: 2,
+        p: 1,
         bgcolor: 'black',
-        borderRadius: 2,
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
       }}
     >
-      {/* Верхняя плашка */}
-      <Box
-        sx={{
-          bgcolor: bgColor,
-          color: textColor,
-          px: 2,
-          py: 1,
-          borderRadius: 2,
-          mb: 2,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexShrink: 0,
-        }}
-      >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Typography sx={{ fontFamily: TYPOGRAPHY.family.accent, fontWeight: 800, fontSize: '1.4rem' }}>
-          {driverName}
-        </Typography>
-        <Typography sx={{ fontFamily: TYPOGRAPHY.family.accent, fontWeight: 800, fontSize: '1.4rem' }}>
-          {year}
-        </Typography>
-        </Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Typography sx={{ fontFamily: TYPOGRAPHY.family.mono, fontWeight: 600, fontSize: '1.4rem' }}>
-            Total <strong>{total} pts</strong>
-          </Typography>
-          <Typography sx={{ fontFamily: TYPOGRAPHY.family.mono, fontWeight: 600, fontSize: '1.4rem' }}>
-      WDC #{championshipPosition || '?'}
-    </Typography>
-          <Box component="img" src={teamEmblem} alt="team" sx={{ height: 40, width: 'auto', objectFit: 'cover' }} />
-        </Box>
-      </Box>
+    {/* Верхние плашки - распределены по ширине */}
+<Box
+  sx={{
+    display: 'flex',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 1,
+    mb: 1,
+  }}
+>
+  {/* Левая плашка */}
+  <Box
+    sx={{
+      bgcolor: bgColor,
+      color: textColor,
+      px: 2,
+      py: 0.8,
+      borderRadius: 2,
+      flex: 1,  // занимает всю доступную ширину в своей половине
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    }}
+  >
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+      <Typography sx={{ fontFamily: TYPOGRAPHY.family.accent, fontWeight: 800, fontSize: '1.0rem' }}>
+        {driverName}
+      </Typography>
+      <Typography sx={{ fontFamily: TYPOGRAPHY.family.accent, fontWeight: 800, fontSize: '1.4rem' }}>
+        {year}
+      </Typography>
+    </Box>
+  </Box>
 
-      {/* Основная область: таблицы слева, фото справа — одинаковой высоты */}
+  {/* Правая плашка */}
+  <Box
+    sx={{
+      bgcolor: bgColor,
+      color: textColor,
+      px: 2,
+      py: 1,
+      borderRadius: 2,
+      flex: 1,  // занимает всю доступную ширину в своей половине
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-around',
+    }}
+  >
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      <Typography sx={{ fontFamily: TYPOGRAPHY.family.mono, fontWeight: 600, fontSize: '1.3rem', whiteSpace: 'nowrap', lineHeight: 1 }}>
+        <strong>{total} PTS</strong>
+      </Typography>
+      <Typography sx={{ fontFamily: TYPOGRAPHY.family.mono, fontWeight: 600, fontSize: '1.3rem', whiteSpace: 'nowrap', lineHeight: 1}}>
+        WDC #{championshipPosition || '?'}
+      </Typography>
+      <Box component="img" src={teamEmblem} alt="team" sx={{ height: 30, width: 'auto', objectFit: 'cover' }} />
+    </Box>
+  </Box>
+</Box>
+
+      {/* Основная область: таблицы слева, фото справа */}
       <Box sx={{ flexGrow: 1, minHeight: 0, display: 'flex', gap: 2 }}>
         {/* Левая половина: две таблицы горизонтально */}
-        <Box sx={{ flex: 1, minWidth: 0, display: 'flex', gap: 1 }}>
+        <Box sx={{ flex: 1, minWidth: 0, display: 'flex', gap: 2 }}>
           <Box sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', height: '100%' }}>
             <RoundTable roundsData={leftRounds} positionsData={leftPositions} />
           </Box>
@@ -206,21 +230,20 @@ const PersonalChampionshipTable: React.FC<PersonalChampionshipTableProps> = ({
 
         {/* Правая половина: фото */}
         <Box
-  sx={{
-    flex: 0.9,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 0,            // важно для flex-контейнера
-  }}
->
+          sx={{
+            flex: 1.2,
 
+            alignItems: 'center',
+            justifyContent: 'center',
+            minHeight: 0,
+          }}
+        >
           <img
             src={driverPhoto}
             alt={driverName}
             style={{
               maxWidth: '100%',
-              maxHeight: '105%',
+              maxHeight: '100%',
               width: 'auto',
               height: 'auto',
               objectFit: 'contain',
@@ -231,7 +254,7 @@ const PersonalChampionshipTable: React.FC<PersonalChampionshipTableProps> = ({
               if (parent) parent.innerHTML = '<span style="color:#666;">PHOTO NOT AVAILABLE</span>';
             }}
           />
-          </Box>
+        </Box>
       </Box>
     </Box>
   );

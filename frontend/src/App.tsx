@@ -188,7 +188,8 @@ const [selectedDrivers, setSelectedDrivers] = useState<string[]>([]);
       if (result.status === 'success') {
         setCurrentInfo(result.current);
 
-        if (selectedSession === 'race' || selectedSession === 'sprint') {
+        if (selectedSession === 'race' || selectedSession === 'sprint' ||
+            selectedSession === 'practice_1' || selectedSession === 'practice_2' || selectedSession === 'practice_3') {
   // Получаем список кодов гонщиков для выбранного года
   const driverCodes = getDriverCodesForYear(selectedYear);
   setDrivers(driverCodes);
@@ -653,7 +654,7 @@ useEffect(() => {
       <Divider sx={{ my: 2 }} />
 
       {/* Гонщики (только для гонки/спринта) */}
-      {(selectedSession === 'race' || selectedSession === 'sprint') && drivers.length > 0 && (
+      {(selectedSession === 'race' || selectedSession === 'sprint' || selectedSession === 'practice_1' || selectedSession === 'practice_2' || selectedSession === 'practice_3') && drivers.length > 0 && (
   <>
     <Typography variant="subtitle2" color="text.secondary" gutterBottom>
       Гонщики
@@ -670,7 +671,7 @@ useEffect(() => {
 )}
 
       {/* Кнопки управления для гонки/спринта */}
-      {(selectedSession === 'race' || selectedSession === 'sprint') && (
+      {(selectedSession === 'race' || selectedSession === 'sprint' || selectedSession === 'practice_1' || selectedSession === 'practice_2' || selectedSession === 'practice_3') && (
         <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between" sx={{ mb: 2, flexWrap: 'wrap', gap: 2 }}>
           <Stack direction="row" spacing={2} alignItems="center">
             {/* Переключатель: Графики / Результат */}
@@ -792,7 +793,7 @@ useEffect(() => {
   </Stack>
 )}
 
-      {(selectedSession === 'race' || selectedSession === 'sprint') && selectedDrivers.length > 0 && (
+      {(selectedSession === 'race' || selectedSession === 'sprint' || selectedSession === 'practice_1' || selectedSession === 'practice_2' || selectedSession === 'practice_3') && drivers.length > 0 && (
         <Box sx={{ mt: 2, pt: 1, borderTop: '1px solid #eee' }}>
           <Typography variant="body2" color="text.secondary">
             Выбрано гонщиков: <strong>{selectedDrivers.length}</strong> из {drivers.length}
@@ -804,7 +805,9 @@ useEffect(() => {
     {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
 
     {/* Отображение графика (режим графиков, гонка/спринт) */}
-    {displayMode === 'chart' && chartData && (selectedSession === 'race' || selectedSession === 'sprint') && (
+    {displayMode === 'chart' && chartData &&
+ (selectedSession === 'race' || selectedSession === 'sprint' ||
+  selectedSession === 'practice_1' || selectedSession === 'practice_2' || selectedSession === 'practice_3') && (
       <Paper sx={{ p: 3 }}>
         <LapTimeChart
           data={chartData}
@@ -828,7 +831,9 @@ useEffect(() => {
 )}
 
     {/* Отображение таблицы результатов (режим результата, гонка/спринт) */}
-    {displayMode === 'result' && (selectedSession === 'race' || selectedSession === 'sprint') && (
+    {displayMode === 'result' &&
+ (selectedSession === 'race' || selectedSession === 'sprint' ||
+  selectedSession === 'practice_1' || selectedSession === 'practice_2' || selectedSession === 'practice_3') && (
       <RaceResultTable
         raceTitle={currentInfo?.name}
         year={selectedYear}

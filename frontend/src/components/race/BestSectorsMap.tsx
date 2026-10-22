@@ -112,7 +112,7 @@ const highlightSector = (svgContent: string, sectorColors: {1: string, 2: string
           path.setAttribute('style',
             `fill:${sectorColor};` +
             `stroke:#9b59b6;` +
-            `stroke-width:200;` +
+            `stroke-width:150;` +
             `stroke-linecap:round;` +
             `stroke-linejoin:round;` +
             `stroke-opacity:1;` +
