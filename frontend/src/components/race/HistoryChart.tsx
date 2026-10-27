@@ -1,16 +1,15 @@
 // src/components/race/HistoryChart.tsx
+import { API_BASE_URL } from '../../services/api';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Box,
   Typography,
   Paper,
   CircularProgress,
-  Button,
 } from '@mui/material';
-import DownloadIcon from '@mui/icons-material/Download';
-import Watermark from '../common/Watermark';
-import html2canvas from 'html2canvas';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
+import type { DataRow } from '../../types/data';
+import { readText } from '../../utils/dataRow';
 
 const TYPOGRAPHY = {
   family: {
@@ -43,13 +42,11 @@ interface HistoryChartProps {
 const HistoryChart: React.FC<HistoryChartProps> = ({
   raceTitle,
   year,
-  sessionType = 'race',
-  selectedDrivers = []
+  sessionType = 'race'
 }) => {
-  const [lapChartData, setLapChartData] = useState<any[]>([]);
+  const [lapChartData, setLapChartData] = useState<DataRow[]>([]);
   const [loading, setLoading] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (raceTitle) {
@@ -58,7 +55,7 @@ const HistoryChart: React.FC<HistoryChartProps> = ({
         try {
           const raceKey = encodeURIComponent(raceTitle.split(' - ')[0]);
           const response = await fetch(
-            `http://localhost:8000/api/lap-chart/${raceKey}?year=${year}&session=${sessionType}`
+            `${API_BASE_URL}/api/lap-chart/${raceKey}?year=${year}&session=${sessionType}`
           );
           const data = await response.json();
           if (data.status === 'success') {
@@ -81,9 +78,6 @@ const HistoryChart: React.FC<HistoryChartProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const container = containerRef.current;
-    if (!container) return;
-
     const width = 3000;
     const height = 750;
 
@@ -95,15 +89,15 @@ const HistoryChart: React.FC<HistoryChartProps> = ({
     ctx.clearRect(0, 0, width, height);
 
     // Находим строку GRID для определения начальных позиций
-    const gridRow = lapChartData.find(row => row.Lap === 'GRID');
-    const lapRows = lapChartData.filter(row => row.Lap !== 'GRID').sort((a, b) => a.Lap - b.Lap);
+    const gridRow = lapChartData.find(row => readText(row, 'Lap') === 'GRID');
+    const lapRows = lapChartData.filter(row => readText(row, 'Lap') !== 'GRID').sort((a, b) => Number(readText(a, 'Lap')) - Number(readText(b, 'Lap')));
     const sortedData = gridRow ? [gridRow, ...lapRows] : lapRows;
 
     // Получаем все номера машин из данных
     const allCarNumbers = new Set<string>();
     for (const row of sortedData) {
       for (let i = 1; i <= 22; i++) {
-        const car = row[i.toString()];
+        const car = readText(row, i.toString());
         if (car && car !== '') {
           allCarNumbers.add(car);
         }
@@ -111,13 +105,13 @@ const HistoryChart: React.FC<HistoryChartProps> = ({
     }
 
     // Сортируем номера машин
-    const carNumbers = Array.from(allCarNumbers).sort((a, b) => parseInt(a) - parseInt(b));
+    const carNumbers = Array.from(allCarNumbers).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
 
     // Создаем карту: номер машины -> позиция на старте (из GRID)
     const gridPositionMap: { [car: string]: number } = {};
     if (gridRow) {
       for (let pos = 1; pos <= 22; pos++) {
-        const car = gridRow[pos.toString()];
+        const car = readText(gridRow, pos.toString());
         if (car && car !== '') {
           gridPositionMap[car] = pos;
         }
@@ -143,7 +137,7 @@ const HistoryChart: React.FC<HistoryChartProps> = ({
       // Создаем карту "номер машины -> позиция" для текущего круга
       const positionMap: { [car: string]: number } = {};
       for (let pos = 1; pos <= 22; pos++) {
-        const car = row[pos.toString()];
+        const car = readText(row, pos.toString());
         if (car && car !== '') {
           positionMap[car] = pos;
         }
@@ -159,7 +153,10 @@ const HistoryChart: React.FC<HistoryChartProps> = ({
       }
     }
 
-    const laps = sortedData.map(row => row.Lap === 'GRID' ? 'GRID' : row.Lap);
+    const laps: Array<number | 'GRID'> = sortedData.map(row => {
+      const lap = readText(row, 'Lap');
+      return lap === 'GRID' ? 'GRID' : Number(lap);
+    });
     const numLaps = laps.length;
 
     // Настройки отступов
@@ -266,10 +263,10 @@ for (const car of sortedCarsByGrid) {
 
     if (isHorizontal) {
       // Начинаем горизонтальный участок
-      let startX = p1.x;
-      let startY = p1.y;
+      const startX = p1.x;
+      const startY = p1.y;
       let endX = p2.x;
-      let endY = p2.y;
+      const endY = p2.y;
       let j = i + 1;
 
       // Объединяем все последовательные горизонтальные отрезки
@@ -373,9 +370,10 @@ for (const car of sortedCarsByGrid) {
 ctx.font = `10px ${TYPOGRAPHY.family.mono}`;
 for (let i = 0; i < numLaps; i++) {
   const x = getLabelX(i);
-  const lapLabel = laps[i] === 'GRID' ? 'GRID' : `${laps[i]}`;
+  const lap = laps[i];
+  const lapLabel = lap === 'GRID' ? 'GRID' : `${lap}`;
   // Показываем GRID, каждый 5-й круг и последний
-  if (i === 0 || i === numLaps - 1 || (laps[i] !== 'GRID' && laps[i] % 1 === 0)) {
+  if (i === 0 || i === numLaps - 1 || (lap !== 'GRID' && lap % 1 === 0)) {
     ctx.fillText(lapLabel, x - 8, margin.top + plotHeight + 28);
   }
 }
@@ -383,38 +381,6 @@ for (let i = 0; i < numLaps; i++) {
     ctx.restore();
 
   }, [lapChartData, year]);
-
-  const onExport = async () => {
-  if (!containerRef.current) return;
-
-  try {
-    // Используем браузерный API для скриншота (работает в Chrome/Edge)
-    const stream = await navigator.mediaDevices.getDisplayMedia({
-      preferCurrentTab: true
-    });
-    const track = stream.getVideoTracks()[0];
-    const imageCapture = new ImageCapture(track);
-    const bitmap = await imageCapture.grabFrame();
-
-    track.stop();
-    stream.getTracks().forEach(track => track.stop());
-
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const ctx = canvas.getContext('2d');
-    ctx?.drawImage(bitmap, 0, 0);
-
-    const link = document.createElement('a');
-    const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
-    link.download = `history_chart_${timestamp}.png`;
-    link.href = canvas.toDataURL();
-    link.click();
-  } catch (err) {
-    console.error('Ошибка:', err);
-    alert('Нажмите разрешить, чтобы сделать скриншот');
-  }
-};
 
   if (loading) {
     return (
@@ -435,7 +401,6 @@ for (let i = 0; i < numLaps; i++) {
   return (
     <Box>
       <Paper
-        ref={containerRef}
         elevation={0}
         sx={{
           bgcolor: '#cfcfcf',

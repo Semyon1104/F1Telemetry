@@ -1,10 +1,11 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Box, Typography, CircularProgress } from '@mui/material';
+import { Box, Typography, CircularProgress, Slider } from '@mui/material';
 import Watermark from './common/Watermark';
 import ExportButton from './common/ExportButton';
 import ViewToggle from './common/ViewToggle';
 import SwitchControl from './common/SwitchControl';
 import PaceChart from './race/PaceChart';
+import RaceControlEditor from './race/RaceControlEditor';
 import AvgPaceChart from './race/AvgPaceChart';
 import BestLapsChart from './race/BestLapsChart';
 import LapTimeTable from './race/LapTimeTable';
@@ -21,6 +22,15 @@ import AllSectorsMap from './race/AllSectorsMap';
 import MaxSpeedChart from './race/MaxSpeedChart';
 
 import html2canvas from 'html2canvas';
+import { API_BASE_URL, getPitStops } from '../services/api';
+import type { DataRow, PitStop, PlotData, RaceControlInterval } from '../services/api';
+import {
+  CLEAN_PACE_MAX,
+  CLEAN_PACE_MIN,
+  DEFAULT_CLEAN_PACE_LEVEL,
+  cleanPaceUpperBound,
+  filterCleanPaceTimes,
+} from '../utils/cleanPace';
 
 // Шрифт как в QualifyingDashboard
 const TYPOGRAPHY = {
@@ -32,15 +42,21 @@ const TYPOGRAPHY = {
 };
 
 interface LapTimeChartProps {
-  data: any;
+  data: PlotData | null;
   selectedDrivers: string[];
   raceTitle?: string;
   year?: string;
   sessionType?: string;
-  fastResultData?: any[] | null;
+  fastResultData?: DataRow[] | null;
   onFastResultRefresh?: () => void;
   fastResultLoading?: boolean;
 }
+
+type ChartPoint = { lap: number } & Record<string, number | null>;
+type TableRow = { lap: number } & Record<string, string | number>;
+type AxisDomain = [number, number] | ['auto', 'auto'];
+
+const AUTO_DOMAIN: ['auto', 'auto'] = ['auto', 'auto'];
 
 const colorPalette = [
   '#E3002C', '#1E41B0', '#00C853', '#FFD700', '#FF8000',
@@ -54,17 +70,6 @@ const formatTime = (seconds: number): string => {
   const minutes = Math.floor(seconds / 60);
   const secs = (seconds % 60).toFixed(3);
   return `${minutes}:${secs.padStart(6, '0')}`;
-};
-
-// Функция для удаления выбросов (IQR метод)
-const removeOutliersFromTimes = (times: number[], removeOutliers: boolean): number[] => {
-  if (!removeOutliers || times.length < 4) return times;
-  const sorted = [...times].sort((a, b) => a - b);
-  const q1 = sorted[Math.floor(sorted.length * 0.25)];
-  const q3 = sorted[Math.floor(sorted.length * 0.75)];
-  const iqr = q3 - q1;
-  const upperBound = q3 + 1.5 * iqr;
-  return times.filter(t => t <= upperBound);
 };
 
 const LapTimeChart: React.FC<LapTimeChartProps> = ({
@@ -84,42 +89,71 @@ const LapTimeChart: React.FC<LapTimeChartProps> = ({
   const [paceSubMode, setPaceSubMode] = useState<'line' | 'avg' | 'table' | 'gap' | 'boxplot' | 'history'>('line');
   const [bestLapsSubMode, setBestLapsSubMode] = useState<'bars' | 'stars' | 'table'>('stars');
   const [removeOutliers, setRemoveOutliers] = useState(false);
+  const [cleanPaceLevel, setCleanPaceLevel] = useState(DEFAULT_CLEAN_PACE_LEVEL);
   const [colorMode, setColorMode] = useState<'row' | 'column'>('row');
   const [bestSectorsSubMode, setBestSectorsSubMode] = useState<'table' | 'map'>('table');
-  const [sectorData, setSectorData] = useState<any[]>([]);
+  const [sectorData, setSectorData] = useState<DataRow[]>([]);
   const [sectorDataLoading, setSectorDataLoading] = useState(false);
   const [bestSectorsDataSource, setBestSectorsDataSource] = useState<'race' | 'qualifying'>('race');
   const [allSectorsSubMode, setAllSectorsSubMode] = useState<'stats' | 'map'>('stats');
 const [allSectorsDataSource, setAllSectorsDataSource] = useState<'race' | 'qualifying'>('race');
-const [maxSpeedData, setMaxSpeedData] = useState<any[]>([]);
+const [maxSpeedData, setMaxSpeedData] = useState<DataRow[]>([]);
 const [maxSpeedLoading, setMaxSpeedLoading] = useState(false);
-const [maxSpeedSubMode, setMaxSpeedSubMode] = useState<'chart'>('chart');
 const [maxSpeedDataSource, setMaxSpeedDataSource] = useState<'race' | 'qualifying'>('race');
+const [raceControlIntervals, setRaceControlIntervals] = useState<RaceControlInterval[]>([]);
+const [pitStops, setPitStops] = useState<PitStop[]>([]);
+
+useEffect(() => {
+  setRaceControlIntervals([]);
+}, [raceTitle, year, sessionType]);
+
+useEffect(() => {
+  let active = true;
+  setPitStops([]);
+
+  if (!raceTitle || !year || (sessionType !== 'race' && sessionType !== 'sprint')) {
+    return () => {
+      active = false;
+    };
+  }
+
+  const raceKey = raceTitle.split(' - ')[0];
+  getPitStops(raceKey, year, sessionType)
+    .then((response) => {
+      if (active) setPitStops(response.pit_stops ?? []);
+    })
+    .catch(() => {
+      if (active) setPitStops([]);
+    });
+
+  return () => {
+    active = false;
+  };
+}, [raceTitle, year, sessionType]);
 
 // ✅ Защита от undefined
   const hasData = data && data.laps && data.laps.length > 0;
 
   // ✅ Таблица с защитой
-  const tableData = hasData ? data.laps.map((lap: number, index: number) => {
-    const row: any = { lap };
+  const tableData: TableRow[] = hasData && data ? data.laps.map((lap, index) => {
+    const row: TableRow = { lap };
     selectedDrivers.forEach((driver) => {
-      if (data[driver] && data[driver][index] !== null) {
-        row[driver] = formatTime(data[driver][index]);
-      } else {
-        row[driver] = '';
-      }
+      const series = data[driver];
+      const time = Array.isArray(series) ? series[index] : null;
+      row[driver] = typeof time === 'number' ? formatTime(time) : '';
     });
     return row;
   }) : [];
 
   // ✅ Лучшие круги с защитой
   const bestLapsData: { driver: string; lap: number; time: number; timeFormatted: string; color: string }[] = [];
-  if (hasData) {
+  if (hasData && data) {
     selectedDrivers.forEach((driver, index) => {
-      if (data[driver]) {
+      const series = data[driver];
+      if (Array.isArray(series)) {
         let bestTime = Infinity;
         let bestLapNum = -1;
-        data[driver].forEach((time: number | null, idx: number) => {
+        series.forEach((time, idx) => {
           if (time !== null && time < bestTime) {
             bestTime = time;
             bestLapNum = idx + 2;
@@ -142,12 +176,13 @@ const [maxSpeedDataSource, setMaxSpeedDataSource] = useState<'race' | 'qualifyin
 
   // ✅ Средний темп с защитой
   const avgPaceData: { driver: string; avgTime: number; avgTimeFormatted: string; color: string }[] = [];
-  if (hasData) {
+  if (hasData && data) {
     selectedDrivers.forEach((driver, index) => {
-      if (!data[driver]) return;
-      let validTimes = (data[driver] as (number | null)[]).filter((t) => t !== null) as number[];
+      const series = data[driver];
+      if (!Array.isArray(series)) return;
+      const validTimes = Array.from(series).filter((time): time is number => typeof time === 'number');
       if (validTimes.length === 0) return;
-      const filteredTimes = removeOutliersFromTimes(validTimes, removeOutliers);
+      const filteredTimes = filterCleanPaceTimes(validTimes, removeOutliers, cleanPaceLevel);
       if (filteredTimes.length === 0) return;
       const avg = filteredTimes.reduce((acc, t) => acc + t, 0) / filteredTimes.length;
       avgPaceData.push({
@@ -161,12 +196,12 @@ const [maxSpeedDataSource, setMaxSpeedDataSource] = useState<'race' | 'qualifyin
   }
 
   // ✅ Данные для графика с защитой
-  const chartData = hasData ? data.laps.map((lap: number, index: number) => {
-    const point: any = { lap };
+  const chartData: ChartPoint[] = hasData && data ? data.laps.map((lap, index) => {
+    const point: ChartPoint = { lap };
     selectedDrivers.forEach((driver) => {
-      if (data[driver] && data[driver][index] !== null) {
-        point[driver] = data[driver][index];
-      }
+      const series = data[driver];
+      const time = Array.isArray(series) ? series[index] : null;
+      point[driver] = typeof time === 'number' ? time : null;
     });
     return point;
   }) : [];
@@ -182,8 +217,6 @@ const [maxSpeedDataSource, setMaxSpeedDataSource] = useState<'race' | 'qualifyin
       if (sessionType === 'race' || sessionType === 'sprint' ||
           sessionType === 'practice_1' || sessionType === 'practice_2' || sessionType === 'practice_3') {
         apiSessionType = 'qualifying';
-      } else if (sessionType === 'sprint') {
-        apiSessionType = 'sprint_qualifying';
       }
     } else if (viewMode === 'bestSectors' && bestSectorsDataSource === 'race') {
       // Для практик используем текущую сессию
@@ -196,8 +229,6 @@ const [maxSpeedDataSource, setMaxSpeedDataSource] = useState<'race' | 'qualifyin
         if (sessionType === 'race' || sessionType === 'sprint' ||
             sessionType === 'practice_1' || sessionType === 'practice_2' || sessionType === 'practice_3') {
           apiSessionType = 'qualifying';
-        } else if (sessionType === 'sprint') {
-          apiSessionType = 'sprint_qualifying';
         }
       } else {
         // race data - используем текущую сессию
@@ -210,7 +241,7 @@ const [maxSpeedDataSource, setMaxSpeedDataSource] = useState<'race' | 'qualifyin
     setSectorDataLoading(true);
     try {
       const raceKey = encodeURIComponent(raceTitle.split(' - ')[0]);
-      const url = `http://localhost:8000/api/best-sectors/${raceKey}?year=${year}&session=${apiSessionType}`;
+      const url = `${API_BASE_URL}/api/best-sectors/${raceKey}?year=${year}&session=${apiSessionType}`;
       console.log(`Загрузка секторных данных: ${url}`);
 
       const response = await fetch(url);
@@ -249,8 +280,6 @@ useEffect(() => {
         if (sessionType === 'race' || sessionType === 'sprint' ||
             sessionType === 'practice_1' || sessionType === 'practice_2' || sessionType === 'practice_3') {
           apiSession = 'qualifying';
-        } else if (sessionType === 'sprint') {
-          apiSession = 'sprint_qualifying';
         }
       } else if (maxSpeedDataSource === 'race') {
         // Для практик используем текущую сессию
@@ -259,7 +288,7 @@ useEffect(() => {
         }
       }
 
-      const url = `http://localhost:8000/api/max-speeds/${raceKey}?year=${year}&session=${apiSession}`;
+      const url = `${API_BASE_URL}/api/max-speeds/${raceKey}?year=${year}&session=${apiSession}`;
       console.log(`Загрузка максимальных скоростей: ${url}`);
       const response = await fetch(url);
       const data = await response.json();
@@ -281,17 +310,28 @@ useEffect(() => {
   const getFilteredChartData = () => {
       if (!data?.laps) return [];
     if (!removeOutliers) return chartData;
-    return chartData.map((point: any) => {
-      const newPoint: any = { lap: point.lap };
+
+    const upperBounds = new Map<string, number | null>();
+    selectedDrivers.forEach((driver) => {
+      const series = data[driver];
+      if (!Array.isArray(series)) {
+        upperBounds.set(driver, null);
+        return;
+      }
+      const allTimes = Array.from(series).filter((value): value is number => typeof value === 'number');
+      upperBounds.set(driver, cleanPaceUpperBound(allTimes, cleanPaceLevel));
+    });
+
+    return chartData.map((point): ChartPoint => {
+      const newPoint: ChartPoint = { lap: point.lap };
       selectedDrivers.forEach((driver) => {
         const time = point[driver];
-        if (time === null || time === undefined) {
+        const upperBound = upperBounds.get(driver);
+        if (time === null || upperBound === null || upperBound === undefined) {
           newPoint[driver] = null;
           return;
         }
-        const allTimes = data[driver].filter((t: number | null) => t !== null) as number[];
-        const filteredTimes = removeOutliersFromTimes(allTimes, true);
-        newPoint[driver] = filteredTimes.includes(time) ? time : null;
+        newPoint[driver] = time <= upperBound ? time : null;
       });
       return newPoint;
     });
@@ -301,38 +341,44 @@ useEffect(() => {
   // Y domain для графика
   let minTime = Infinity;
   let maxTime = -Infinity;
-  selectedDrivers.forEach((driver) => {
-    if (data[driver]) {
-      filteredChartData.forEach((point) => {
-        const time = point[driver];
-        if (time !== null && time !== undefined && !isNaN(time)) {
-          minTime = Math.min(minTime, time);
-          maxTime = Math.max(maxTime, time);
+  if (data) {
+    selectedDrivers.forEach((driver) => {
+      if (data[driver]) {
+        filteredChartData.forEach((point) => {
+          const time = point[driver];
+          if (time !== null && Number.isFinite(time)) {
+            minTime = Math.min(minTime, time);
+            maxTime = Math.max(maxTime, time);
+          }
+        });
+      }
+    });
+
+    if (minTime === Infinity) {
+      selectedDrivers.forEach((driver) => {
+        const series = data[driver];
+        if (Array.isArray(series)) {
+          const validTimes = Array.from(series).filter((time): time is number => typeof time === 'number');
+          const domainTimes = removeOutliers
+            ? filterCleanPaceTimes(validTimes, true, cleanPaceLevel)
+            : validTimes;
+          if (domainTimes.length > 0) {
+            minTime = Math.min(minTime, Math.min(...domainTimes));
+            maxTime = Math.max(maxTime, Math.max(...domainTimes));
+          }
         }
       });
     }
-  });
-
-  if (minTime === Infinity) {
-    selectedDrivers.forEach((driver) => {
-      if (data[driver]) {
-        const validTimes = data[driver].filter((t: number | null) => t !== null);
-        if (validTimes.length > 0) {
-          minTime = Math.min(minTime, Math.min(...validTimes));
-          maxTime = Math.max(maxTime, Math.max(...validTimes));
-        }
-      }
-    });
   }
 
   const range = maxTime - minTime;
   const padding = range * 0.05;
-  const yDomain = [minTime - padding, maxTime + padding];
+  const yDomain: [number, number] = [minTime - padding, maxTime + padding];
 
   // Domain для среднего темпа
-  const computeExpandedDomain = (min: number, max: number, minRange: number): [number, number] => {
+  const computeExpandedDomain = (min: number, max: number, minRange: number): AxisDomain => {
     const rangeVal = max - min;
-    if (!isFinite(min) || !isFinite(max)) return ['auto', 'auto'] as any;
+    if (!Number.isFinite(min) || !Number.isFinite(max)) return AUTO_DOMAIN;
     if (rangeVal <= 0) return [min - minRange / 2, max + minRange / 2];
     if (rangeVal < minRange) {
       const mid = (min + max) / 2;
@@ -341,22 +387,22 @@ useEffect(() => {
     const pad = rangeVal * 0.1;
     return [min - pad, max + pad];
   };
-  const avgBarsDomain = selectedDrivers.length <= 3 && avgPaceData.length > 1
+  const avgBarsDomain: AxisDomain = selectedDrivers.length <= 3 && avgPaceData.length > 1
     ? computeExpandedDomain(
         Math.min(...avgPaceData.map((d) => d.avgTime)),
         Math.max(...avgPaceData.map((d) => d.avgTime)),
         0.25
       )
-    : ['auto', 'auto'];
+    : AUTO_DOMAIN;
 
   // Domain для лучших кругов
-  const bestBarsDomain = selectedDrivers.length <= 3 && bestLapsData.length > 1
+  const bestBarsDomain: AxisDomain = selectedDrivers.length <= 3 && bestLapsData.length > 1
     ? computeExpandedDomain(
         Math.min(...bestLapsData.map((d) => d.time)),
         Math.max(...bestLapsData.map((d) => d.time)),
         0.25
       )
-    : ['auto', 'auto'];
+    : AUTO_DOMAIN;
 
   const bestLapsTickDrivers = bestLapsData.map((lap) => lap.driver);
   const bestLapsUniqueTimes = Array.from(new Set(bestLapsData.map((lap) => lap.time))).sort((a, b) => a - b);
@@ -380,13 +426,12 @@ useEffect(() => {
 const onExportTable = async () => {
   if (!tableExportRef.current) return;
 
+  const tempDiv = document.createElement('div');
+
   try {
     // Создаем глубокий клон элемента с таблицей
     const originalElement = tableExportRef.current;
     const clone = originalElement.cloneNode(true) as HTMLElement;
-
-    // Создаем временный контейнер
-    const tempDiv = document.createElement('div');
 
     // Копируем все вычисленные стили с оригинального элемента
     const originalStyles = window.getComputedStyle(originalElement);
@@ -572,6 +617,7 @@ const onExportHistory = async () => {
         formatTime={formatTime}
         colorMode={colorMode}
         removeOutliers={removeOutliers}
+        cleanPaceLevel={cleanPaceLevel}
         bestLapsData={bestLapsData}
         originalData={data}
       />
@@ -585,6 +631,8 @@ const onExportHistory = async () => {
             colorPalette={colorPalette}
             formatTime={formatTime}
             yDomain={yDomain}
+            raceControlIntervals={(sessionType === 'race' || sessionType === 'sprint') ? raceControlIntervals : []}
+            pitStops={pitStops}
           />
         );
       } else if (paceSubMode === 'avg') {
@@ -745,13 +793,13 @@ const onExportHistory = async () => {
   }
 
   // Очищаем интервалы от пробелов
-  const cleanData = maxSpeedData.map(row => ({
+  const cleanData: DataRow[] = maxSpeedData.map((row): DataRow => ({
     ...row,
-    Interval: row.Interval ? row.Interval.trim() : 'Unknown'
+    Interval: typeof row.Interval === 'string' ? row.Interval.trim() : 'Unknown',
   }));
 
   // Получаем уникальные интервалы
-  const intervals = [...new Set(cleanData.map(row => row.Interval))];
+  const intervals = Array.from(new Set(cleanData.map((row) => String(row.Interval ?? 'Unknown'))));
 
   // 🔥 ФУНКЦИЯ ДЛЯ СОПОСТАВЛЕНИЯ ИМЕН ИЗ CSV С КОДАМИ
   const getDriverCodeFromName = (driverName: string): string => {
@@ -775,16 +823,14 @@ const onExportHistory = async () => {
   // Группируем по Driver и интервалу
   const driverSpeeds: { [interval: string]: { [driver: string]: number } } = {};
 
-  cleanData.forEach(row => {
-    const speed = parseFloat(row.Speed);
-    const interval = row.Interval || 'Unknown';
-    if (row.Driver && !isNaN(speed)) {
-      if (!driverSpeeds[interval]) {
-        driverSpeeds[interval] = {};
-      }
-      // Сохраняем по полному имени
-      if (!driverSpeeds[interval][row.Driver] || speed > driverSpeeds[interval][row.Driver]) {
-        driverSpeeds[interval][row.Driver] = speed;
+  cleanData.forEach((row) => {
+    const speed = typeof row.Speed === 'number' ? row.Speed : Number.parseFloat(String(row.Speed ?? ''));
+    const driver = typeof row.Driver === 'string' ? row.Driver : '';
+    const interval = typeof row.Interval === 'string' ? row.Interval : 'Unknown';
+    if (driver && Number.isFinite(speed)) {
+      driverSpeeds[interval] ??= {};
+      if (!driverSpeeds[interval][driver] || speed > driverSpeeds[interval][driver]) {
+        driverSpeeds[interval][driver] = speed;
       }
     }
   });
@@ -832,7 +878,6 @@ const onExportHistory = async () => {
   data={chartData}
   colorPalette={colorPalette}
   formatSpeed={(speed) => `${speed.toFixed(1)} km/h`}
-  domain={['auto', 'auto']}
   availableIntervals={intervals}
   raceTitle={raceTitle}  // ✅ ДОБАВИТЬ
   year={year}
@@ -904,9 +949,17 @@ const onExportHistory = async () => {
         {renderContent()}
       </Box>
 
+      {viewMode === 'pace' && paceSubMode === 'line' && (sessionType === 'race' || sessionType === 'sprint') && (
+        <RaceControlEditor
+          raceTitle={raceTitle}
+          year={year}
+          sessionType={sessionType}
+          onChange={setRaceControlIntervals}
+        />
+      )}
+
       <Box sx={{ mt: 2, position: 'relative', display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 2 }}>
         <ViewToggle
-          value={viewMode}
           value={viewMode}
           onChange={setViewMode}
           options={[
@@ -932,7 +985,7 @@ const onExportHistory = async () => {
                 { value: 'history', label: 'HISTORY' },
               ]}
             />
-            <Box sx={{display: 'flex', gap: 2 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
               <SwitchControl
                 checked={colorMode === 'column'}
                 onChange={(checked) => setColorMode(checked ? 'column' : 'row')}
@@ -943,6 +996,43 @@ const onExportHistory = async () => {
                 onChange={setRemoveOutliers}
                 label="CLEAN PACE"
               />
+              <Box
+                sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 132 }}
+                title="0.0 — максимальная очистка (только быстрые круги), 1.5 — стандарт, 3.0 — мягкая очистка"
+              >
+                <Typography
+                  variant="caption"
+                  sx={{ fontSize: '0.65rem', color: removeOutliers ? 'text.secondary' : 'text.disabled' }}
+                >
+                  TRIM
+                </Typography>
+                <Slider
+                  size="small"
+                  min={CLEAN_PACE_MIN}
+                  max={CLEAN_PACE_MAX}
+                  step={0.1}
+                  value={cleanPaceLevel}
+                  onChange={(_, value) => setCleanPaceLevel(value as number)}
+                  disabled={!removeOutliers}
+                  aria-label="Clean pace trim level"
+                  sx={{
+                    width: 82,
+                    py: 1,
+                    '& .MuiSlider-thumb': { width: 10, height: 10 },
+                    '& .MuiSlider-rail': { opacity: 0.3 },
+                  }}
+                />
+                <Typography
+                  variant="caption"
+                  sx={{
+                    minWidth: 28,
+                    fontSize: '0.65rem',
+                    color: removeOutliers ? 'text.secondary' : 'text.disabled',
+                  }}
+                >
+                  {cleanPaceLevel.toFixed(1)}
+                </Typography>
+              </Box>
             </Box>
           </>
         )}

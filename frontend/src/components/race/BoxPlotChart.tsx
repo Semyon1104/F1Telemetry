@@ -1,13 +1,14 @@
 // src/components/race/BoxPlotChart.tsx
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Typography } from '@mui/material';
-import { getDriverColor, getTextColor } from '../utils/driverColors';
+import { getDriverColor } from '../utils/driverColors';
+import type { PlotData } from '../../services/api';
 
 // Единый шрифт для всего графика
 const CHART_FONT_FAMILY = "'Formula1-Bold_web_0'";
 
 interface BoxPlotChartProps {
-  data: any;
+  data: PlotData;
   selectedDrivers: string[];
   colorPalette: string[];
   formatTime: (seconds: number) => string;
@@ -31,53 +32,53 @@ const getDriverCode = (driverName: string): string => {
   return lastName.slice(0, 3).toUpperCase();
 };
 
-// Функция для определения, нужна ли обводка для светлых цветов
-const needsBorderOutline = (color: string): boolean => {
-  const lightColors = ['#FFFFFF', '#FFF', '#F0F0F0', '#FAFAFA', '#FFFFF0', '#F5F5DC', '#FFFAFA', '#F0FFF0', '#F0FFFF', '#FFF0F5'];
-  return lightColors.includes(color.toUpperCase()) || getTextColor(color) === '#000';
+const calculateStats = (times: number[]) => {
+  const sorted = [...times].sort((a, b) => a - b);
+  const min = sorted[0];
+  const max = sorted[sorted.length - 1];
+  const q1 = sorted[Math.floor(sorted.length * 0.25)];
+  const medianAll = sorted[Math.floor(sorted.length * 0.5)];
+  const q3 = sorted[Math.floor(sorted.length * 0.75)];
+  const iqr = q3 - q1;
+
+  const lowerWhisker = min;
+  const upperWhisker = Math.min(max, q3 + 0.5 * iqr);
+
+  const valuesInWhiskers = times.filter(t => t >= lowerWhisker && t <= upperWhisker);
+  valuesInWhiskers.sort((a, b) => a - b);
+
+  let median = medianAll;
+  if (valuesInWhiskers.length > 0) {
+    median = valuesInWhiskers[Math.floor(valuesInWhiskers.length * 0.5)];
+  }
+
+  return { min, max, q1, median, q3, lowerWhisker, upperWhisker };
 };
 
-const BoxPlotChart: React.FC<BoxPlotChartProps> = ({ data, selectedDrivers, colorPalette, formatTime }) => {
+const BoxPlotChart: React.FC<BoxPlotChartProps> = ({ data, selectedDrivers, formatTime }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 1000, height: 600 });
 
-  const calculateStats = (times: number[]) => {
-    const sorted = [...times].sort((a, b) => a - b);
-    const min = sorted[0];
-    const max = sorted[sorted.length - 1];
-    const q1 = sorted[Math.floor(sorted.length * 0.25)];
-    const medianAll = sorted[Math.floor(sorted.length * 0.5)];
-    const q3 = sorted[Math.floor(sorted.length * 0.75)];
-    const iqr = q3 - q1;
-
-    const lowerWhisker = min;
-    const upperWhisker = Math.min(max, q3 + 0.5 * iqr);
-
-    const valuesInWhiskers = times.filter(t => t >= lowerWhisker && t <= upperWhisker);
-    valuesInWhiskers.sort((a, b) => a - b);
-
-    let median = medianAll;
-    if (valuesInWhiskers.length > 0) {
-      median = valuesInWhiskers[Math.floor(valuesInWhiskers.length * 0.5)];
-    }
-
-    return { min, max, q1, median, q3, lowerWhisker, upperWhisker };
-  };
-
   // Подготавливаем данные с цветами гонщиков
-  const boxData: BoxPlotData[] = [];
-  selectedDrivers.forEach((driver) => {
-    const times = data[driver]?.filter((t: number | null) => t !== null) as number[];
-    if (times?.length) {
-      const driverCode = getDriverCode(driver);
-      const color = getDriverColor(driverCode, '2026');
-      const stats = calculateStats(times);
-      boxData.push({ driver, ...stats, color });
-    }
-  });
-  boxData.sort((a, b) => a.median - b.median);
-
+  const boxData = useMemo(() => {
+    const prepared: BoxPlotData[] = [];
+    selectedDrivers.forEach((driver) => {
+      const times = (data[driver] ?? []).reduce<number[]>((result, time) => {
+        if (typeof time === 'number') result.push(time);
+        return result;
+      }, []);
+      if (times.length > 0) {
+        const driverCode = getDriverCode(driver);
+        prepared.push({
+          driver,
+          ...calculateStats(times),
+          color: getDriverColor(driverCode, '2026'),
+        });
+      }
+    });
+    return prepared.sort((a, b) => a.median - b.median);
+  }, [data, selectedDrivers]);
   useEffect(() => {
     if (!containerRef.current) return;
     const resizeObserver = new ResizeObserver(entries => {

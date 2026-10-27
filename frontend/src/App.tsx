@@ -1,41 +1,34 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  Container,
-  Typography,
+  Alert,
   Box,
   Button,
-  Paper,
   CircularProgress,
-  Alert,
-  Stack,
-  Divider,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  ToggleButton,
-  ToggleButtonGroup,
+  Container,
   Dialog,
-  DialogTitle,
+  DialogActions,
   DialogContent,
   DialogContentText,
-  DialogActions,
+  DialogTitle,
+  Divider,
+  FormControl,
   LinearProgress,
   List,
   ListItem,
-  ListItemText,
   ListItemIcon,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
+  ListItemText,
+  MenuItem,
+  Paper,
+  Select,
+  Stack,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
 } from '@mui/material';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ErrorIcon from '@mui/icons-material/Error';
 import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
+import DownloadIcon from '@mui/icons-material/Download';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import DriverSelector from './components/DriverSelector';
 import LapTimeChart from './components/LapTimeChart';
@@ -48,15 +41,29 @@ import ConstructorsChampionshipTable from './components/race/ConstructorsChampio
 import TotalChampionshipTable from './components/race/TotalChampionshipTable';
 import TotalChampionshipTableConstructors from './components/race/TotalChampionshipTableConstructors';
 import {
-  getYears, getRaces, getSessions, loadRace, getCurrent,
-  getDrivers, getPlotData, reloadData
+  getConstructorsChampionship,
+  getDrivers,
+  getDriversChampionship,
+  downloadSelectedSession,
+  getFastResult,
+  getPlotData,
+  getRaces,
+  getSessions,
+  getYears,
+  loadRace,
+  parseFastResult,
+  parseSelectedSession,
+  reloadData,
 } from './services/api';
-import type { RaceInfo, SessionInfo, CurrentInfo } from './services/api';
-import {
-  getDriverCodesForYear,
-  driverCodeToFullName,
-  getDriverColor,
-} from './components/utils/driverColors';
+import type {
+  CurrentInfo,
+  DataRow,
+  DownloadSessionResponse,
+  PlotData,
+  RaceInfo,
+  SessionInfo,
+} from './services/api';
+import { getDriverCodesForYear } from './components/utils/driverColors';
 
 const TYPOGRAPHY = {
   family: {
@@ -66,9 +73,35 @@ const TYPOGRAPHY = {
   }
 };
 
-interface PlotData {
-  laps: number[];
-  [key: string]: (number | null)[] | number[];
+interface UpdateResult {
+  message?: string;
+  error?: string;
+  csv_files?: string[];
+}
+
+interface SavedSelection {
+  year: string;
+  race: string;
+  session: string;
+}
+
+const SELECTION_STORAGE_KEY = 'f1-telemetry-selection';
+const EMPTY_SELECTION: SavedSelection = { year: '', race: '', session: '' };
+
+function readSavedSelection(): SavedSelection {
+  if (typeof window === 'undefined') return EMPTY_SELECTION;
+  try {
+    const raw = window.localStorage.getItem(SELECTION_STORAGE_KEY);
+    if (!raw) return EMPTY_SELECTION;
+    const parsed = JSON.parse(raw) as Partial<SavedSelection>;
+    return {
+      year: typeof parsed.year === 'string' ? parsed.year : '',
+      race: typeof parsed.race === 'string' ? parsed.race : '',
+      session: typeof parsed.session === 'string' ? parsed.session : '',
+    };
+  } catch {
+    return EMPTY_SELECTION;
+  }
 }
 
 function App() {
@@ -80,29 +113,33 @@ function App() {
   const [selectedSession, setSelectedSession] = useState<string>('');
   const [currentInfo, setCurrentInfo] = useState<CurrentInfo | null>(null);
   const [chartData, setChartData] = useState<PlotData | null>(null);
-  const [chartMode, setChartMode] = useState<'pace' | 'bestLaps'>('pace');
+
   const [loading, setLoading] = useState(false);
   const [loadingYears, setLoadingYears] = useState(false);
   const [loadingRaces, setLoadingRaces] = useState(false);
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [qualifyingTableData, setQualifyingTableData] = useState<any[] | null>(null);
+  const [qualifyingTableData, setQualifyingTableData] = useState<DataRow[] | null>(null);
   const [displayMode, setDisplayMode] = useState<'chart' | 'result' | 'fastResult' | 'championship'>('result');
-const [fastResultData, setFastResultData] = useState<any[] | null>(null);
-const [fastResultLoading, setFastResultLoading] = useState(false);
-const [qualifyingMode, setQualifyingMode] = useState<'table' | 'grid' | 'sectors'>('table');
-const [championshipData, setChampionshipData] = useState<any[] | null>(null);
-const [championshipLoading, setChampionshipLoading] = useState(false);
-const [championshipSubMode, setChampionshipSubMode] = useState<'drivers' | 'constructors' | 'total_dr' | 'total_const'>('drivers');
-const [constructorsData, setConstructorsData] = useState<any[] | null>(null);
-const [constructorsLoading, setConstructorsLoading] = useState(false);
-const [drivers, setDrivers] = useState<string[]>([]);   // теперь это массив кодов
-const [selectedDrivers, setSelectedDrivers] = useState<string[]>([]);
+  const [fastResultData, setFastResultData] = useState<DataRow[] | null>(null);
+  const [fastResultLoading, setFastResultLoading] = useState(false);
+  const [qualifyingMode, setQualifyingMode] = useState<'table' | 'grid'>('table');
+  const [championshipData, setChampionshipData] = useState<DataRow[] | null>(null);
+  const [championshipLoading, setChampionshipLoading] = useState(false);
+  const [championshipSubMode, setChampionshipSubMode] = useState<'drivers' | 'constructors' | 'total_dr' | 'total_const'>('drivers');
+  const [constructorsData, setConstructorsData] = useState<DataRow[] | null>(null);
+  const [constructorsLoading, setConstructorsLoading] = useState(false);
+  const [drivers, setDrivers] = useState<string[]>([]);
+  const [selectedDrivers, setSelectedDrivers] = useState<string[]>([]);
 
   // Состояния для диалога обновления
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
-  const [updateResult, setUpdateResult] = useState<any>(null);
+  const [updateResult, setUpdateResult] = useState<UpdateResult | null>(null);
+  const [downloadDialogOpen, setDownloadDialogOpen] = useState(false);
+  const [downloadStatus, setDownloadStatus] =
+    useState<'idle' | 'loading' | 'success' | 'warning' | 'error'>('idle');
+  const [downloadResult, setDownloadResult] = useState<DownloadSessionResponse | null>(null);
 
   // Загрузка списка годов
   useEffect(() => {
@@ -112,9 +149,10 @@ const [selectedDrivers, setSelectedDrivers] = useState<string[]>([]);
         const data = await getYears();
         setYears(data.years);
         if (data.years.length > 0) {
-          setSelectedYear(data.years[0]);
+          const saved = readSavedSelection();
+          setSelectedYear(data.years.includes(saved.year) ? saved.year : data.years[0]);
         }
-      } catch (err) {
+      } catch {
         setError('Ошибка загрузки списка годов');
       } finally {
         setLoadingYears(false);
@@ -137,9 +175,13 @@ const [selectedDrivers, setSelectedDrivers] = useState<string[]>([]);
         const data = await getRaces(selectedYear);
         setRaces(data.races);
         if (data.races.length > 0) {
-          setSelectedRace(data.races[0].folder);
+          const saved = readSavedSelection();
+          const savedRace = saved.year === selectedYear
+            ? data.races.find((race) => race.folder === saved.race)?.folder
+            : undefined;
+          setSelectedRace(savedRace ?? data.races[0].folder);
         }
-      } catch (err) {
+      } catch {
         setError('Ошибка загрузки списка этапов');
       } finally {
         setLoadingRaces(false);
@@ -160,9 +202,13 @@ const [selectedDrivers, setSelectedDrivers] = useState<string[]>([]);
         const data = await getSessions(selectedYear, selectedRace);
         setSessions(data.sessions);
         if (data.sessions.length > 0) {
-          setSelectedSession(data.sessions[0].id);
+          const saved = readSavedSelection();
+          const savedSession = saved.year === selectedYear && saved.race === selectedRace
+            ? data.sessions.find((session) => session.id === saved.session)?.id
+            : undefined;
+          setSelectedSession(savedSession ?? data.sessions[0].id);
         }
-      } catch (err) {
+      } catch {
         setError('Ошибка загрузки типов сессий');
       } finally {
         setLoadingSessions(false);
@@ -171,93 +217,92 @@ const [selectedDrivers, setSelectedDrivers] = useState<string[]>([]);
     loadSessions();
   }, [selectedYear, selectedRace]);
 
+  // Сохраняем выбранный этап и сессию, чтобы восстановить их после перезагрузки
+  useEffect(() => {
+    if (!selectedYear || !selectedRace || !selectedSession) return;
+    try {
+      window.localStorage.setItem(
+        SELECTION_STORAGE_KEY,
+        JSON.stringify({ year: selectedYear, race: selectedRace, session: selectedSession }),
+      );
+    } catch {
+      // localStorage may be unavailable in private browsing
+    }
+  }, [selectedYear, selectedRace, selectedSession]);
+
   // Загрузка данных выбранной сессии
   useEffect(() => {
-  if (!selectedYear || !selectedRace || !selectedSession) return;
+    if (!selectedYear || !selectedRace || !selectedSession) return;
 
-  const loadData = async () => {
-    setLoading(true);
-    setError(null);
-    setChartData(null);
-    setQualifyingTableData(null);
-    setDrivers([]);
-    setSelectedDrivers([]);
+    let cancelled = false;
 
-    try {
-      const result = await loadRace(selectedYear, selectedRace, selectedSession);
-      if (result.status === 'success') {
+    const loadData = async () => {
+      setLoading(true);
+      setError(null);
+      setChartData(null);
+      setQualifyingTableData(null);
+      setDrivers([]);
+      setSelectedDrivers([]);
+
+      try {
+        const result = await loadRace(selectedYear, selectedRace, selectedSession);
+        if (cancelled || result.status !== 'success') return;
+
         setCurrentInfo(result.current);
 
-        if (selectedSession === 'race' || selectedSession === 'sprint' ||
-            selectedSession === 'practice_1' || selectedSession === 'practice_2' || selectedSession === 'practice_3') {
-  // Получаем список кодов гонщиков для выбранного года
-  const driverCodes = getDriverCodesForYear(selectedYear);
-  setDrivers(driverCodes);
-  // По умолчанию выбираем первых трёх (или всех, как раньше)
-  setSelectedDrivers(driverCodes.slice(0, 3));
-
-  // Загружаем fast result (оставляем как есть)
-  const raceKey = encodeURIComponent(selectedRace);
-  const fastResultResponse = await fetch(`http://localhost:8000/api/fast-result/${raceKey}?year=${selectedYear}&session=${selectedSession}`);
-          if (fastResultDataJson.status === 'success' && fastResultDataJson.data && fastResultDataJson.data.length > 0) {
-            setFastResultData(fastResultDataJson.data);
-          }
+        if (selectedSession.startsWith('practice_') || selectedSession === 'race' || selectedSession === 'sprint') {
+          const driverCodes = getDriverCodesForYear(selectedYear);
+          setDrivers(driverCodes);
+          setSelectedDrivers(driverCodes.slice(0, 3));
         } else if (selectedSession === 'qualifying' || selectedSession === 'sprint_qualifying') {
-          if (result.current.qualifying_data) {
-            setQualifyingTableData(result.current.qualifying_data);
-          }
+          setQualifyingTableData(result.current.qualifying_data ?? null);
         }
+      } catch {
+        if (!cancelled) setError('Ошибка загрузки данных');
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-    } catch (err) {
-      setError('Ошибка загрузки данных');
-    } finally {
-      setLoading(false);
-    }
-  };
-  loadData();
-}, [selectedYear, selectedRace, selectedSession]);
+    };
 
-useEffect(() => {
-  const loadFastResult = async () => {
-    if (displayMode === 'fastResult' && (selectedSession === 'race' || selectedSession === 'sprint') && selectedYear && selectedRace) {
-      // Не запускаем распознавание, только загружаем существующий файл
+    void loadData();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedYear, selectedRace, selectedSession]);
+
+  useEffect(() => {
+    if (displayMode !== 'fastResult' || (selectedSession !== 'race' && selectedSession !== 'sprint')) {
+      return;
+    }
+    if (!selectedYear || !selectedRace) return;
+
+    let cancelled = false;
+
+    const loadFastResult = async () => {
       try {
-        const raceKey = encodeURIComponent(selectedRace);
-        const response = await fetch(
-          `http://localhost:8000/api/fast-result/${raceKey}?year=${selectedYear}&session=${selectedSession}`
-        );
-        const data = await response.json();
-        if (data.status === 'success' && data.data && data.data.length > 0) {
-          setFastResultData(data.data);
-        } else {
-          setFastResultData(null);
+        const data = await getFastResult(selectedYear, selectedRace, selectedSession);
+        if (!cancelled) {
+          setFastResultData(data.status === 'success' && data.data.length > 0 ? data.data : null);
         }
-      } catch (err) {
-        console.error('Ошибка загрузки быстрого результата:', err);
-        setFastResultData(null);
+      } catch (error) {
+        console.error('Ошибка загрузки быстрого результата:', error);
+        if (!cancelled) setFastResultData(null);
       }
-    }
-  };
+    };
 
-  loadFastResult();
-}, [displayMode, selectedSession, selectedYear, selectedRace]);
+    void loadFastResult();
+    return () => {
+      cancelled = true;
+    };
+  }, [displayMode, selectedSession, selectedYear, selectedRace]);
 
-const handlePlotQualifying = async () => {
-  setLoading(true);
-  try {
-    // Данные квалификации уже загружены в currentInfo.qualifying_data
+  const handlePlotQualifying = () => {
     if (currentInfo?.qualifying_data && currentInfo.qualifying_data.length > 0) {
       setQualifyingTableData(currentInfo.qualifying_data);
     } else {
       setError('Нет данных для отображения. Убедитесь, что файл квалификации существует.');
     }
-  } catch (err) {
-    console.error('Ошибка загрузки данных квалификации:', err);
-    setError('Ошибка загрузки данных квалификации');
-  } finally {
-    setLoading(false);
-  }
-};
+  };
 
   const handleUpdateData = async () => {
   if (!selectedYear || !selectedRace || !selectedSession) {
@@ -269,17 +314,8 @@ const handlePlotQualifying = async () => {
   setUpdateResult(null);
 
   try {
-    const response = await fetch('http://localhost:8000/api/update-selected', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        year: selectedYear,
-        race_folder: selectedRace,
-        session_type: selectedSession
-      })
-    });
-    const data = await response.json();
-    if (response.ok && data.status === 'success') {
+    const data = await parseSelectedSession(selectedYear, selectedRace, selectedSession);
+    if (data.status === 'success') {
       setUpdateStatus('success');
       setUpdateResult(data);
 
@@ -306,11 +342,33 @@ const handlePlotQualifying = async () => {
       setUpdateStatus('error');
       setUpdateResult(data);
     }
-  } catch (err) {
+  } catch (error) {
     setUpdateStatus('error');
-    setUpdateResult({ message: 'Ошибка соединения с сервером', error: String(err) });
+    setUpdateResult({ message: 'Ошибка соединения с сервером', error: String(error) });
   }
 };
+
+  const handleDownloadPdfs = async () => {
+    if (!selectedYear || !selectedRace || !selectedSession) {
+      setError('Сначала выберите год, этап и сессию');
+      return;
+    }
+    setDownloadDialogOpen(true);
+    setDownloadStatus('loading');
+    setDownloadResult(null);
+
+    try {
+      const data = await downloadSelectedSession(selectedYear, selectedRace, selectedSession);
+      setDownloadStatus(data.status === 'warning' ? 'warning' : 'success');
+      setDownloadResult(data);
+    } catch (error) {
+      setDownloadStatus('error');
+      setDownloadResult({
+        status: 'error',
+        message: error instanceof Error ? error.message : 'Ошибка скачивания PDF с FIA',
+      });
+    }
+  };
 
   const handleReload = async () => {
     if (!currentInfo) return;
@@ -320,7 +378,7 @@ const handlePlotQualifying = async () => {
     try {
       await reloadData();
       const driversList = await getDrivers();
-      setDrivers(driversList.map((d) => d.name));
+      setDrivers(driversList.map((driver) => driver.code ?? driver.name));
       setChartData(null);
 
       const notification = document.createElement('div');
@@ -339,7 +397,7 @@ const handlePlotQualifying = async () => {
       document.body.appendChild(notification);
       setTimeout(() => notification.remove(), 3000);
 
-    } catch (err) {
+    } catch {
       setError('Ошибка обновления данных');
     } finally {
       setLoading(false);
@@ -354,21 +412,13 @@ const handlePlotQualifying = async () => {
   try {
     const data = await getPlotData(selectedDrivers); // ← передаём коды (HAM, VER...)
     setChartData(data);
-  } catch (err) {
+  } catch {
     setError('Ошибка загрузки данных для графика');
   } finally {
     setLoading(false);
   }
 };
 
-  const getChampionshipSubtitle = () => {
-  switch (championshipSubMode) {
-    case 'drivers': return 'DRIVERS CHAMPIONSHIP';
-    case 'constructors': return 'CONSTRUCTORS CHAMPIONSHIP';
-    case 'total': return 'TOTAL CHAMPIONSHIP';
-    default: return '';
-  }
-};
 
 const handleFastResult = async () => {
   if (!selectedYear || !selectedRace || !selectedSession) {
@@ -380,93 +430,145 @@ const handleFastResult = async () => {
   setError(null);
 
   try {
-    const raceKey = encodeURIComponent(selectedRace);
-
-    // Запускаем распознавание
-    const response = await fetch('http://localhost:8000/api/parse-fast-result', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        year: selectedYear,
-        race_folder: selectedRace,
-        session_type: selectedSession
-      })
-    });
-
-    const data = await response.json();
+    const data = await parseFastResult(selectedYear, selectedRace, selectedSession);
 
     if (data.status === 'success') {
-      // После распознавания загружаем данные
-      const finalResponse = await fetch(
-        `http://localhost:8000/api/fast-result/${raceKey}?year=${selectedYear}&session=${selectedSession}`
-      );
-      const finalData = await finalResponse.json();
+      const finalData = await getFastResult(selectedYear, selectedRace, selectedSession);
       if (finalData.status === 'success') {
         setFastResultData(finalData.data);
       }
     } else {
-      setError(data.message || 'Ошибка распознавания');
+      setError(data.message ?? 'Ошибка распознавания');
     }
-  } catch (err) {
-    console.error('Ошибка:', err);
+  } catch (error) {
+    console.error('Ошибка:', error);
     setError('Ошибка при распознавании');
   } finally {
     setFastResultLoading(false);
   }
 };
 
-const loadConstructorsData = async () => {
+const loadConstructorsData = useCallback(async () => {
   if (!selectedYear || !selectedRace || !selectedSession) return;
 
   setConstructorsLoading(true);
   try {
-    const raceKey = encodeURIComponent(selectedRace);
-    const response = await fetch(
-      `http://localhost:8000/api/constructors-championship/${raceKey}?year=${selectedYear}&session=${selectedSession}`
-    );
-    const data = await response.json();
-    if (data.status === 'success') {
-      setConstructorsData(data.data);
-    } else {
-      setConstructorsData(null);
-    }
-  } catch (err) {
-    console.error('Ошибка загрузки чемпионата конструкторов:', err);
+    const data = await getConstructorsChampionship(selectedRace, selectedYear, selectedSession);
+    setConstructorsData(data.status === 'success' ? data.data : null);
+  } catch (error) {
+    console.error('Ошибка загрузки чемпионата конструкторов:', error);
     setConstructorsData(null);
   } finally {
     setConstructorsLoading(false);
   }
-};
+}, [selectedYear, selectedRace, selectedSession]);
 
-const loadChampionshipData = async () => {
+const loadChampionshipData = useCallback(async () => {
   if (!selectedYear || !selectedRace || !selectedSession) return;
 
   setChampionshipLoading(true);
   try {
-    const raceKey = encodeURIComponent(selectedRace);
-    const response = await fetch(
-      `http://localhost:8000/api/drivers-championship/${raceKey}?year=${selectedYear}&session=${selectedSession}`
-    );
-    const data = await response.json();
-    if (data.status === 'success') {
-      setChampionshipData(data.data);
-    } else {
-      setChampionshipData(null);
-    }
-  } catch (err) {
-    console.error('Ошибка загрузки чемпионата:', err);
+    const data = await getDriversChampionship(selectedRace, selectedYear, selectedSession);
+    setChampionshipData(data.status === 'success' ? data.data : null);
+  } catch (error) {
+    console.error('Ошибка загрузки чемпионата:', error);
     setChampionshipData(null);
   } finally {
     setChampionshipLoading(false);
   }
-};
+}, [selectedYear, selectedRace, selectedSession]);
 
 useEffect(() => {
   if (displayMode === 'championship' && (selectedSession === 'race' || selectedSession === 'sprint')) {
     loadChampionshipData();
     loadConstructorsData();
   }
-}, [displayMode, selectedSession, selectedYear, selectedRace]);
+}, [displayMode, selectedSession, selectedYear, selectedRace, loadChampionshipData, loadConstructorsData]);
+
+  const DownloadDialog = () => (
+    <Dialog
+      open={downloadDialogOpen}
+      onClose={() => setDownloadDialogOpen(false)}
+      maxWidth="sm"
+      fullWidth
+    >
+      <DialogTitle>
+        {downloadStatus === 'loading' && 'Скачивание PDF с FIA...'}
+        {downloadStatus === 'success' && 'PDF скачаны с FIA'}
+        {downloadStatus === 'warning' && 'PDF скачаны не полностью'}
+        {downloadStatus === 'error' && 'Ошибка скачивания PDF'}
+      </DialogTitle>
+      <DialogContent>
+        {downloadStatus === 'loading' && (
+          <>
+            <DialogContentText sx={{ mb: 2 }}>
+              Скачиваем документы FIA только для выбранной сессии. Обычно это занимает несколько секунд.
+            </DialogContentText>
+            <LinearProgress />
+            <Box sx={{ mt: 2, display: 'flex', justifyContent: 'center' }}>
+              <CircularProgress size={40} />
+            </Box>
+          </>
+        )}
+
+        {(downloadStatus === 'success' || downloadStatus === 'warning') && downloadResult && (
+          <>
+            <Alert severity={downloadStatus === 'warning' ? 'warning' : 'success'} sx={{ mb: 2 }}>
+              {downloadResult.message || 'Скачивание завершено'}
+            </Alert>
+            {downloadResult.session_folder && (
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                Папка сессии: {downloadResult.session_folder}
+              </Typography>
+            )}
+            {downloadResult.files && downloadResult.files.length > 0 && (
+              <>
+                <Typography variant="subtitle2" sx={{ mt: 2, mb: 1 }}>
+                  Новые PDF ({downloadResult.files.length}):
+                </Typography>
+                <List dense sx={{ maxHeight: 280, overflow: 'auto' }}>
+                  {downloadResult.files.map((file: string) => (
+                    <ListItem key={file}>
+                      <ListItemIcon>
+                        <InsertDriveFileIcon fontSize="small" color="success" />
+                      </ListItemIcon>
+                      <ListItemText primary={file} />
+                      <CheckCircleIcon color="success" fontSize="small" />
+                    </ListItem>
+                  ))}
+                </List>
+              </>
+            )}
+            {downloadResult.failed && downloadResult.failed.length > 0 && (
+              <Alert severity="error" sx={{ mt: 2 }}>
+                {downloadResult.failed.slice(0, 5).map((item) => (
+                  <Typography key={item.file} variant="body2">
+                    {item.file}: {item.error}
+                  </Typography>
+                ))}
+              </Alert>
+            )}
+            {downloadResult.event_url && (
+              <Typography variant="body2" sx={{ mt: 2 }}>
+                <a href={downloadResult.event_url} target="_blank" rel="noreferrer">
+                  Открыть страницу FIA
+                </a>
+              </Typography>
+            )}
+          </>
+        )}
+
+        {downloadStatus === 'error' && downloadResult && (
+          <Alert severity="error" sx={{ mt: 1 }}>
+            {downloadResult.message || 'Ошибка скачивания PDF с FIA'}
+          </Alert>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={() => setDownloadDialogOpen(false)}>Закрыть</Button>
+      </DialogActions>
+    </Dialog>
+  );
 
   const UpdateDialog = () => (
   <Dialog open={updateDialogOpen} onClose={() => setUpdateDialogOpen(false)} maxWidth="sm" fullWidth>
@@ -550,21 +652,39 @@ useEffect(() => {
 
  return (
   <Container maxWidth={false} disableGutters sx={{ py: 4, px: 2 }}>
-    {/* Верхняя строка с заголовком и кнопкой */}
-    <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3 }}>
+    {/* Верхняя строка с заголовком и кнопками */}
+    <Stack
+      direction={{ xs: 'column', md: 'row' }}
+      spacing={2}
+      alignItems={{ xs: 'stretch', md: 'center' }}
+      justifyContent="space-between"
+      sx={{ mb: 3 }}
+    >
       <Typography variant="h3" component="h1">
         F1Party
       </Typography>
-      <Button
-        variant="outlined"
-        onClick={handleUpdateData}
-        disabled={loading}
-        startIcon={<CloudDownloadIcon />}
-        color="secondary"
-        size="large"
-      >
-        Преобразовать данные с FIA
-      </Button>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+        <Button
+          variant="contained"
+          onClick={handleDownloadPdfs}
+          disabled={loading || !selectedSession || downloadStatus === 'loading'}
+          startIcon={<DownloadIcon />}
+          color="primary"
+          size="large"
+        >
+          Скачать PDF с FIA
+        </Button>
+        <Button
+          variant="outlined"
+          onClick={handleUpdateData}
+          disabled={loading || !selectedSession || downloadStatus === 'loading'}
+          startIcon={<CloudDownloadIcon />}
+          color="secondary"
+          size="large"
+        >
+          Преобразовать данные с FIA
+        </Button>
+      </Stack>
     </Stack>
 
     <Paper sx={{ p: 3, mb: 3 }}>
@@ -664,7 +784,6 @@ useEffect(() => {
       selectedDrivers={selectedDrivers}
       onSelect={setSelectedDrivers}
       year={selectedYear}
-      raceKey={selectedRace}
     />
     <Divider sx={{ my: 2 }} />
   </>
@@ -812,7 +931,6 @@ useEffect(() => {
         <LapTimeChart
           data={chartData}
           selectedDrivers={selectedDrivers}
-          chartMode={chartMode}
           raceTitle={currentInfo?.name || ''}
           year={selectedYear}
           sessionType={selectedSession}
@@ -948,6 +1066,7 @@ useEffect(() => {
   )
 )}
 
+    <DownloadDialog />
     <UpdateDialog />
   </Container>
 );

@@ -9,14 +9,13 @@ import {
   Typography,
   Grid,
 } from '@mui/material';
-import { getDriverColor, getTextColor } from './utils/driverColors';
+import { getDriverColor } from './utils/driverColors';
 
 interface DriverSelectorProps {
   drivers: string[];
   selectedDrivers: string[];
   onSelect: (drivers: string[]) => void;
   year?: string;
-  raceKey?: string;
 }
 
 const DriverSelector: React.FC<DriverSelectorProps> = ({
@@ -24,7 +23,6 @@ const DriverSelector: React.FC<DriverSelectorProps> = ({
   selectedDrivers,
   onSelect,
   year,
-  raceKey,
 }) => {
   const handleToggle = (driver: string) => {
     if (selectedDrivers.includes(driver)) {
@@ -77,13 +75,12 @@ const DriverSelector: React.FC<DriverSelectorProps> = ({
       >
         <Grid container spacing={1}>
           {drivers.map((driver) => {
-            const bgColor = getDriverColor(driver, year, raceKey);
-            const textColor = getTextColor(bgColor);
+            const bgColor = getDriverColor(driver, year);
             const isSelected = selectedDrivers.includes(driver);
             const isWhiteColor = bgColor === '#FFFFFF';
 
             return (
-              <Grid item xs={6} sm={4} md={3} lg={2} key={driver}>
+              <Grid size={{ xs: 6, sm: 4, md: 3, lg: 2 }} key={driver}>
                 <FormControlLabel
                   control={
                     <Checkbox

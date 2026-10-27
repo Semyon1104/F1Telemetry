@@ -3,9 +3,10 @@ import { Typography } from '@mui/material';
 
 interface WatermarkProps {
   opacity?: number;
+  color?: string;
 }
 
-const Watermark: React.FC<WatermarkProps> = ({ opacity = 0.12 }) => {
+const Watermark: React.FC<WatermarkProps> = ({ opacity = 0.12, color = '#000' }) => {
   const currentYear = new Date().getFullYear();
 
   return (
@@ -18,7 +19,7 @@ const Watermark: React.FC<WatermarkProps> = ({ opacity = 0.12 }) => {
           right: 16,
           opacity,
           fontSize: '0.75rem',
-          color: '#000',
+          color,
           pointerEvents: 'none',
           zIndex: 10,
           fontFamily: 'monospace',
@@ -36,7 +37,7 @@ const Watermark: React.FC<WatermarkProps> = ({ opacity = 0.12 }) => {
           opacity: opacity * 0.6,
           fontSize: '2rem',
           fontWeight: 'bold',
-          color: '#000',
+          color,
           pointerEvents: 'none',
           zIndex: 10,
           whiteSpace: 'nowrap',

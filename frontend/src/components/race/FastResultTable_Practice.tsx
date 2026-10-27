@@ -5,8 +5,10 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import DownloadIcon from '@mui/icons-material/Download';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import { getDriverColor, getTextColor } from '../utils/driverColors';
+import { getDriverColor } from '../utils/driverColors';
 import { getDriverPhoto } from '../../utils/driverAssets';
+import type { DataRow } from '../../types/data';
+import { readText } from '../../utils/dataRow';
 import html2canvas from 'html2canvas';
 import PhotoUploader from './PhotoUploader';
 import Dialog from '@mui/material/Dialog';
@@ -79,7 +81,7 @@ const getDriverNumber = (driverCode: string): string => {
 };
 
 interface FastResultTableProps {
-  data: any[] | null;
+  data: DataRow[] | null;
   sessionType?: string;
   round?: string;
   title?: string;
@@ -201,7 +203,7 @@ const FastResultTable: React.FC<FastResultTableProps> = ({
       }
     }
   } else if (data.length > 0 && data[0].Pos && data[0].Driver) {
-    driversList = data.map(row => row.Driver);
+    driversList = data.map(row => readText(row, 'Driver'));
   } else if (data.length > 0) {
     driversList = data.map(row => {
       const values = Object.values(row);
@@ -530,7 +532,6 @@ const getHeaderTitle = () => {
             const absolutePosition = startIndex + idx + 1;
             const driverCode = getDriverCode(item.Driver);
             const bgColor = getDriverColor(driverCode, '2026');
-            const textColor = getTextColor(bgColor);
             const driverNumber = getDriverNumber(driverCode);
             const position = item.Pos;
             const { height, width } = getDriverSize(absolutePosition);

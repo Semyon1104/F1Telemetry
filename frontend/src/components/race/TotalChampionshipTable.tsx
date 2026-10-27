@@ -6,7 +6,6 @@ import {
   Paper,
   Button,
   CircularProgress,
-  IconButton,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -14,12 +13,12 @@ import {
 } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import DownloadIcon from '@mui/icons-material/Download';
-import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import { getDriverColor, getTextColor } from '../utils/driverColors';
-import { getDriverPhoto, getDriverCar, getDriverEmblem, getDriverPhotoChamp } from '../../utils/driverAssets';
+import { getDriverColor } from '../utils/driverColors';
+import { getDriverPhotoChamp } from '../../utils/driverAssets';
 import PhotoUploader from './PhotoUploader';
 import html2canvas from 'html2canvas';
+import type { DataRow } from '../../types/data';
+import { readInteger, readText } from '../../utils/dataRow';
 
 const TYPOGRAPHY = {
   family: {
@@ -67,71 +66,14 @@ const getDriverLastName = (driverName: string): string => {
   return nameParts[nameParts.length - 1];
 };
 
-const getTeamCodeFromConstructor = (constructorName: string): string => {
-  const name = constructorName.toLowerCase();
-  if (name.includes('mclaren')) return 'MCLAREN';
-  if (name.includes('mercedes')) return 'MERCEDES';
-  if (name.includes('ferrari')) return 'FERRARI';
-  if (name.includes('red bull')) return 'REDBULL';
-  if (name.includes('alpine')) return 'ALPINE';
-  if (name.includes('haas')) return 'HAAS';
-  if (name.includes('racing bulls') || name.includes('bulls')) return 'RACINGBULLS';
-  if (name.includes('williams')) return 'WILLIAMS';
-  if (name.includes('audi')) return 'AUDI';
-  if (name.includes('cadillac')) return 'CADILLAC';
-  if (name.includes('aston')) return 'ASTONMARTIN';
-  return 'DEFAULT';
-};
-
-// Функция для получения короткого названия команды
-const getShortConstructorName = (fullName: string): string => {
-  const name = fullName.toLowerCase();
-  if (name.includes('mclaren')) return 'McLaren';
-  if (name.includes('mercedes')) return 'Mercedes';
-  if (name.includes('ferrari')) return 'Ferrari';
-  if (name.includes('red bull')) return 'Red Bull';
-  if (name.includes('alpine')) return 'Alpine';
-  if (name.includes('haas')) return 'Haas';
-  if (name.includes('racing bulls') || name.includes('bulls')) return 'Racing Bulls';
-  if (name.includes('williams')) return 'Williams';
-  if (name.includes('audi')) return 'Audi';
-  if (name.includes('cadillac')) return 'Cadillac';
-  if (name.includes('aston')) return 'Aston Martin';
-  return fullName.split(' ')[0];
-};
-
-const getConstructorColor = (constructorName: string): string => {
-  const name = constructorName.toLowerCase();
-  if (name.includes('mclaren')) return '#FF8000';
-  if (name.includes('mercedes')) return '#00D2BE';
-  if (name.includes('ferrari')) return '#E3002C';
-  if (name.includes('red bull')) return '#1E41B0';
-  if (name.includes('alpine')) return '#FF69B4';
-  if (name.includes('haas')) return '#000000';
-  if (name.includes('racing bulls') || name.includes('bulls')) return '#FFFFFF';
-  if (name.includes('williams')) return '#2D9CDB';
-  if (name.includes('audi')) return '#808080';
-  if (name.includes('cadillac')) return '#8B4513';
-  if (name.includes('aston')) return '#006F62';
-  return '#888888';
-};
-
-const getTextColorForBg = (bgColor: string): string => {
-  if (bgColor === '#FFFFFF') return '#000000';
-  const r = parseInt(bgColor.slice(1, 3), 16);
-  const g = parseInt(bgColor.slice(3, 5), 16);
-  const b = parseInt(bgColor.slice(5, 7), 16);
-  const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-  return brightness > 128 ? '#000000' : '#ffffff';
-};
 
 // Константы для строк
 const ROW_HEIGHT = 65;
 const CARD_MARGIN = '12px';
 
 interface TotalChampionshipTableProps {
-  driversData: any[] | null;
-  constructorsData: any[] | null;
+  driversData: DataRow[] | null;
+  constructorsData: DataRow[] | null;
   sessionType?: string;
   title?: string;
   year?: string;
@@ -143,7 +85,6 @@ interface TotalChampionshipTableProps {
 const TotalChampionshipTable: React.FC<TotalChampionshipTableProps> = ({
   driversData,
   constructorsData,
-  sessionType,
   title,
   year,
   driversLoading,
@@ -169,20 +110,17 @@ const TotalChampionshipTable: React.FC<TotalChampionshipTableProps> = ({
 
   // Фильтруем и сортируем данные
   const filteredDrivers = (driversData || [])
-    .filter(row => row.Driver && row.Driver.includes('.'))
-    .sort((a, b) => parseInt(a.Pos) - parseInt(b.Pos));
+    .filter(row => readText(row, 'Driver').includes('.'))
+    .sort((a, b) => readInteger(a, 'Pos') - readInteger(b, 'Pos'));
 
   const filteredConstructors = (constructorsData || [])
-    .filter(row => row.Constructor && row.Constructor.trim() !== '')
-    .sort((a, b) => parseInt(a.Pos) - parseInt(b.Pos));
+    .filter(row => readText(row, 'Constructor').trim() !== '')
+    .sort((a, b) => readInteger(a, 'Pos') - readInteger(b, 'Pos'));
 
   // Разделяем гонщиков на две колонки
   const leftDrivers = filteredDrivers.filter((_, idx) => idx % 2 === 0);
   const rightDrivers = filteredDrivers.filter((_, idx) => idx % 2 === 1);
 
-  // Разделяем конструкторов на две колонки
-  const leftConstructors = filteredConstructors.filter((_, idx) => idx % 2 === 0);
-  const rightConstructors = filteredConstructors.filter((_, idx) => idx % 2 === 1);
 
   const getHeaderTitle = () => {
     let cleanTitle = title || '';
@@ -338,17 +276,16 @@ const TotalChampionshipTable: React.FC<TotalChampionshipTableProps> = ({
         }}>
           <Box sx={{ flex: 1, minWidth: 350, maxWidth: 540 }}>
   {leftDrivers.map((driver) => {
-    const driverCode = getDriverCode(driver.Driver);
+    const driverCode = getDriverCode(readText(driver, 'Driver'));
     const bgColor = getDriverColor(driverCode, year || '2026');
-    const textColor = getTextColor(bgColor);
-    const totalPoints = driver.Total || '0';
-    const position = driver.Pos;
-    const driverLastName = getDriverLastName(driver.Driver);
-    const isTop3 = parseInt(position) === 1;
+    const totalPoints = readText(driver, 'Total') || '0';
+    const position = readText(driver, 'Pos');
+    const driverLastName = getDriverLastName(readText(driver, 'Driver'));
+    const isTop3 = parseInt(position, 10) === 1;
 
     return (
       <Box
-        key={driver.Pos}
+        key={readText(driver, 'Pos')}
         sx={{
           display: 'flex',
           alignItems: 'center',
@@ -395,8 +332,6 @@ const TotalChampionshipTable: React.FC<TotalChampionshipTableProps> = ({
         <Typography sx={{
           position: 'relative',
           flex: 1,
-          fontSize: '1rem',
-          fontWeight: 600,
           color: '#fff',
           fontFamily: TYPOGRAPHY.family.accent,
           textTransform: 'uppercase',
@@ -454,17 +389,16 @@ const TotalChampionshipTable: React.FC<TotalChampionshipTableProps> = ({
          {/* Правая колонка гонщиков - сдвиг вниз */}
 <Box sx={{ flex: 1, minWidth: 350, maxWidth: 540, mt: `${ROW_HEIGHT / 1.75}px` }}>
   {rightDrivers.map((driver) => {
-    const driverCode = getDriverCode(driver.Driver);
+    const driverCode = getDriverCode(readText(driver, 'Driver'));
     const bgColor = getDriverColor(driverCode, year || '2026');
-    const textColor = getTextColor(bgColor);
-    const totalPoints = driver.Total || '0';
-    const position = driver.Pos;
-    const driverLastName = getDriverLastName(driver.Driver);
-    const isTop3 = parseInt(position) === 1;
+    const totalPoints = readText(driver, 'Total') || '0';
+    const position = readText(driver, 'Pos');
+    const driverLastName = getDriverLastName(readText(driver, 'Driver'));
+    const isTop3 = parseInt(position, 10) === 1;
 
     return (
       <Box
-        key={driver.Pos}
+        key={readText(driver, 'Pos')}
         sx={{
           display: 'flex',
           alignItems: 'center',
@@ -510,7 +444,6 @@ const TotalChampionshipTable: React.FC<TotalChampionshipTableProps> = ({
         <Typography sx={{
           position: 'relative',
           flex: 1,
-          fontSize: '1rem',
           color: '#fff',
           fontFamily: TYPOGRAPHY.family.accent,
           textTransform: 'uppercase',

@@ -11,9 +11,10 @@ import {
   Cell,
   LabelList,
 } from 'recharts';
-import { Box, Typography, ToggleButton, ToggleButtonGroup, CircularProgress } from '@mui/material';
+import { Box, Typography, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
 import { getDriverEmblem } from '../../utils/driverAssets';
+import type { ChartLabelProps } from '../../types/charts';
 
 const CHART_FONT_FAMILY = "'Formula1-Bold_web_0'";
 
@@ -97,7 +98,6 @@ interface MaxSpeedChartProps {
   data: MaxSpeedDataItem[];
   colorPalette: string[];
   formatSpeed: (speed: number) => string;
-  domain: [number, number] | 'auto';
   marginTop?: number;
   marginBottom?: number;
   availableIntervals?: string[];
@@ -286,13 +286,13 @@ const getLabelFontSize = (driverCount: number): number => {
 };
 
 // Кастомный рендерер для меток справа от бара
-const renderCustomizedLabel = (props: any) => {
-  const { x, y, width, height, value, driverCount } = props;
+const renderCustomizedLabel = (props: ChartLabelProps) => {
+  const { x = 0, y = 0, width = 0, height = 0, value, driverCount = 0 } = props;
   if (!value) return null;
 
   const offset = 1;
-  const labelX = x + width + offset;
-  const labelY = y + height / 2;
+  const labelX = Number(x) + Number(width) + offset;
+  const labelY = Number(y) + Number(height) / 2;
   const fontSize = getLabelFontSize(driverCount);
 
   return (
@@ -315,10 +315,12 @@ const renderCustomizedLabel = (props: any) => {
 };
 
 // Кастомный рендерер для YAxis с эмблемами в режиме TEAM
-const renderYAxisTick = (props: any) => {
-  const { x, y, payload, viewMode, data } = props;
+const renderYAxisTick = (props: { x?: number | string; y?: number | string; payload?: { value?: string | number }; viewMode: string; data: Array<MaxSpeedDataItem & { _bestDriver?: string }> }) => {
+  const { payload, viewMode, data } = props;
+  const x = Number(props.x ?? 0);
+  const y = Number(props.y ?? 0);
   if (viewMode === 'team') {
-    const item = data.find((d: any) => d.driver === payload.value);
+    const item = data.find((d) => d.driver === payload?.value);
     if (item) {
       const driverCode = TEAM_TO_DRIVER_CODE[item.driver] || getDriverCode(item._bestDriver || item.driver);
       const emblemSize = TEAM_EMBLEM_SIZES[item.driver] || 24;
@@ -348,7 +350,7 @@ const renderYAxisTick = (props: any) => {
       fontFamily={CHART_FONT_FAMILY}
       fill="#333"
     >
-      {payload.value}
+      {payload?.value}
     </text>
   );
 };
@@ -356,7 +358,6 @@ const renderYAxisTick = (props: any) => {
 const MaxSpeedChart: React.FC<MaxSpeedChartProps> = ({
   data,
   formatSpeed,
-  domain,
   marginTop = 20,
   marginBottom = 70,
   availableIntervals = [],
@@ -490,10 +491,12 @@ useEffect(() => {
 
     // Группируем по интервалам только для выбранных гонщиков
     filteredData.forEach(item => {
-      if (!intervalData[item.interval]) {
-        intervalData[item.interval] = [];
+      if (!item.interval) return;
+      const interval = item.interval;
+      if (!intervalData[interval]) {
+        intervalData[interval] = [];
       }
-      intervalData[item.interval].push({
+      intervalData[interval].push({
         driver: item.driver,
         speed: item.maxSpeed
       });
@@ -554,16 +557,14 @@ useEffect(() => {
     const drivers = driversByTeam[team];
     if (drivers.length > 1) {
       drivers.sort();
-      console.log('[drivers] Гонщики:', drivers);
       for (let i = 1; i < drivers.length; i++) {
         withBorder.push(drivers[i]);
       }
     }
   });
 
-  console.log('[driversWithBorder] Гонщики с обводкой:', withBorder);
   return withBorder;
-}, [bestDriversPerInterval, year]);
+}, [bestDriversPerInterval]);
 
   // Получаем раскрашенный SVG
   const coloredSvg = useMemo(() => {

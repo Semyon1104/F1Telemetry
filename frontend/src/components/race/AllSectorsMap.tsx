@@ -1,7 +1,37 @@
 // src/components/race/AllSectorsMap.tsx
+import { API_BASE_URL } from '../../services/api';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Box, CircularProgress, Typography } from '@mui/material';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
+import type { DataRow } from '../../types/data';
+import { readInteger, readText } from '../../utils/dataRow';
+
+type SectorNumber = 1 | 2 | 3;
+interface DriverPercentage {
+  driver: string;
+  s1: number;
+  s2: number;
+  s3: number;
+  s1Formatted: string;
+  s2Formatted: string;
+  s3Formatted: string;
+}
+
+interface SectorAssignment {
+  colors: Record<SectorNumber, string> | null;
+  dominantDriversPerSector: Record<SectorNumber, string | null>;
+  driversWithBorder: string[];
+  sectorPercentages: Record<SectorNumber, number>;
+  allDriversPercentages: DriverPercentage[];
+}
+
+const EMPTY_SECTOR_ASSIGNMENT: SectorAssignment = {
+  colors: null,
+  dominantDriversPerSector: { 1: null, 2: null, 3: null },
+  driversWithBorder: [],
+  sectorPercentages: { 1: 0, 2: 0, 3: 0 },
+  allDriversPercentages: [],
+};
 
 interface AllSectorsMapProps {
   raceTitle?: string;
@@ -48,7 +78,7 @@ const fullNameToCode: Record<string, string> = Object.fromEntries(
 );
 
 // Функция для конвертации времени в секунды
-const timeToSeconds = (timeVal: string | number | null | undefined): number | null => {
+const timeToSeconds = (timeVal: unknown): number | null => {
   if (timeVal === undefined || timeVal === null || timeVal === '') return null;
   if (typeof timeVal === 'number') return timeVal;
   const timeStr = String(timeVal).trim();
@@ -168,7 +198,7 @@ const AllSectorsMap: React.FC<AllSectorsMapProps> = ({
   dataSource,
   isLoading: externalLoading = false
 }) => {
-  const [sectorData, setSectorData] = useState<any[]>([]);
+  const [sectorData, setSectorData] = useState<DataRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [trackSvg, setTrackSvg] = useState<string>('');
   const [svgError, setSvgError] = useState(false);
@@ -185,7 +215,7 @@ const AllSectorsMap: React.FC<AllSectorsMapProps> = ({
         else if (sessionType === 'sprint') apiSession = 'sprint_qualifying';
       }
 
-      const url = `http://localhost:8000/api/sector-analysis/${raceKey}?year=${year}&session=${apiSession}`;
+      const url = `${API_BASE_URL}/api/sector-analysis/${raceKey}?year=${year}&session=${apiSession}`;
 
       setLoading(true);
       try {
@@ -237,15 +267,9 @@ const AllSectorsMap: React.FC<AllSectorsMapProps> = ({
   }, [raceTitle]);
 
   // Вычисляем доминирующих гонщиков на каждом секторе и проценты
-  const sectorAssignment = useMemo(() => {
+  const sectorAssignment = useMemo<SectorAssignment>(() => {
     if (!sectorData.length || !selectedDrivers.length) {
-      return {
-        colors: null,
-        dominantDriversPerSector: {},
-        driversWithBorder: [],
-        sectorPercentages: {1: 0, 2: 0, 3: 0},
-        allDriversPercentages: []
-      };
+      return EMPTY_SECTOR_ASSIGNMENT;
     }
 
     const selectedFullNames = selectedDrivers
@@ -253,29 +277,23 @@ const AllSectorsMap: React.FC<AllSectorsMapProps> = ({
       .filter(Boolean);
 
     const filteredData = sectorData.filter(row => {
-      const driverName = row.Driver;
+      const driverName = readText(row, 'Driver');
       return driverName && selectedFullNames.includes(driverName);
     });
 
     if (filteredData.length === 0) {
-      return {
-        colors: null,
-        dominantDriversPerSector: {},
-        driversWithBorder: [],
-        sectorPercentages: {1: 0, 2: 0, 3: 0},
-        allDriversPercentages: []
-      };
+      return EMPTY_SECTOR_ASSIGNMENT;
     }
 
     // Группируем данные по гонщикам и кругам
     const driversData: Record<string, Map<number, { s1: number | null; s2: number | null; s3: number | null }>> = {};
 
     for (const row of filteredData) {
-      const fullName = row.Driver;
+      const fullName = readText(row, 'Driver');
       const driverCode = fullNameToCode[fullName];
       if (!driverCode) continue;
-      const lapNum = parseInt(row.Lap, 10);
-      if (isNaN(lapNum)) continue;
+      const lapNum = readInteger(row, 'Lap');
+      if (lapNum <= 0) continue;
       if (!driversData[driverCode]) driversData[driverCode] = new Map();
       const s1 = timeToSeconds(row.Col_1);
       const s2 = timeToSeconds(row.Col_3);
@@ -289,13 +307,7 @@ const AllSectorsMap: React.FC<AllSectorsMapProps> = ({
       for (const lap of driversData[driverCode].keys()) allLaps.add(lap);
     }
     const totalLaps = allLaps.size;
-    if (totalLaps === 0) return {
-      colors: null,
-      dominantDriversPerSector: {},
-      driversWithBorder: [],
-      sectorPercentages: {1: 0, 2: 0, 3: 0},
-      allDriversPercentages: []
-    };
+    if (totalLaps === 0) return EMPTY_SECTOR_ASSIGNMENT;
 
     // Подсчитываем победы на каждом секторе
     const wins: Record<string, { s1: number; s2: number; s3: number }> = {};

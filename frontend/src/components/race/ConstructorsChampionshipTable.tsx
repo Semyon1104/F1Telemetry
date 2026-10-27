@@ -18,6 +18,9 @@ import Watermark from '../common/Watermark';
 import DownloadIcon from '@mui/icons-material/Download';
 import html2canvas from 'html2canvas';
 
+import type { DataRow, DataValue } from '../../types/data';
+import { readText } from '../../utils/dataRow';
+
 const TYPOGRAPHY = {
   family: {
     primary: "'Formula1-Regular_web_0'",
@@ -48,7 +51,7 @@ const TYPOGRAPHY = {
 };
 
 interface ConstructorsChampionshipTableProps {
-  data: any[] | null;
+  data: DataRow[] | null;
   sessionType?: string;
   title?: string;
   year?: string;
@@ -94,7 +97,7 @@ const getPodiumStyle = (position: string) => {
   }
 };
 
-const formatPosition = (value: any): string => {
+const formatPosition = (value: DataValue): string => {
   if (value === null || value === undefined || value === '') return '-';
   const strValue = String(value);
   if (!isNaN(Number(strValue)) && strValue.trim() !== '') return strValue;
@@ -104,7 +107,6 @@ const formatPosition = (value: any): string => {
 
 const ConstructorsChampionshipTable: React.FC<ConstructorsChampionshipTableProps> = ({
   data,
-  sessionType,
   title,
   year,
   loading,
@@ -116,7 +118,7 @@ const ConstructorsChampionshipTable: React.FC<ConstructorsChampionshipTableProps
   // Экспорт через построение независимой HTML-таблицы
   const onExportTable = async () => {
   if (!exportTableRef.current) return;
-  const filtered = (data || []).filter(row => row.Constructor && row.Constructor.trim() !== '');
+  const filtered = (data || []).filter(row => readText(row, 'Constructor').trim() !== '');
   if (filtered.length === 0) return;
 
   const allColumns = Object.keys(filtered[0]).filter(key => !['Pos', 'Constructor', 'Total'].includes(key));
@@ -181,11 +183,11 @@ const ConstructorsChampionshipTable: React.FC<ConstructorsChampionshipTableProps
     tdPos.style.fontFamily = TYPOGRAPHY.family.mono;
     tdPos.style.fontWeight = 'bold';
     tdPos.style.textAlign = 'center';
-    tdPos.innerText = row.Pos;
+    tdPos.innerText = readText(row, 'Pos');
     tr.appendChild(tdPos);
 
     // Constructor
-    const constColor = getConstructorColor(row.Constructor);
+    const constColor = getConstructorColor(readText(row, 'Constructor'));
     const constTextColor = getTextColorForBg(constColor);
     const tdConst = document.createElement('td');
     tdConst.style.backgroundColor = constColor;
@@ -196,7 +198,7 @@ const ConstructorsChampionshipTable: React.FC<ConstructorsChampionshipTableProps
     tdConst.style.fontWeight = '600';
     tdConst.style.textAlign = 'left';
     tdConst.style.whiteSpace = 'nowrap';
-    tdConst.innerText = row.Constructor;
+    tdConst.innerText = readText(row, 'Constructor');
     tr.appendChild(tdConst);
 
     // Total
@@ -210,7 +212,7 @@ const ConstructorsChampionshipTable: React.FC<ConstructorsChampionshipTableProps
     tdTotal.style.fontSize = '1.2rem';
     tdTotal.style.textAlign = 'center';
     tdTotal.style.boxShadow = '2px 3px 3px rgba(0,0,0,0.3)';
-    tdTotal.innerText = row.Total;
+    tdTotal.innerText = readText(row, 'Total');
     tr.appendChild(tdTotal);
 
     // Этапы
@@ -351,7 +353,7 @@ const ConstructorsChampionshipTable: React.FC<ConstructorsChampionshipTableProps
     );
   }
 
-  const filteredData = data.filter(row => row.Constructor && row.Constructor.trim() !== '');
+  const filteredData = data.filter(row => readText(row, 'Constructor').trim() !== '');
 
   if (filteredData.length === 0) {
     return (
@@ -445,18 +447,18 @@ const ConstructorsChampionshipTable: React.FC<ConstructorsChampionshipTableProps
               </TableHead>
               <TableBody>
                 {filteredData.map((row, idx) => {
-                  const constructorColor = getConstructorColor(row.Constructor);
+                  const constructorColor = getConstructorColor(readText(row, 'Constructor'));
                   const textColor = getTextColorForBg(constructorColor);
                   return (
                     <TableRow key={idx} hover>
                       <TableCell sx={{ border: 'none', p: 0.5 }}>
-                        <Box sx={{ borderRadius: 1.5, px: 1.2, py: 0.4, display: 'inline-block', width: 'calc(100% - 12px)', textAlign: 'center', backgroundColor: '#c62828', color: '#fff', fontFamily: TYPOGRAPHY.family.mono, fontSize: '0.9rem', fontWeight: 800, lineHeight: 3 }}>{row.Pos}</Box>
+                        <Box sx={{ borderRadius: 1.5, px: 1.2, py: 0.4, display: 'inline-block', width: 'calc(100% - 12px)', textAlign: 'center', backgroundColor: '#c62828', color: '#fff', fontFamily: TYPOGRAPHY.family.mono, fontSize: '0.9rem', fontWeight: 800, lineHeight: 3 }}>{readText(row, 'Pos')}</Box>
                       </TableCell>
                       <TableCell sx={{ border: 'none', p: 0.5 }}>
-                        <Box sx={{ borderRadius: 1.5, px: 1.2, py: 0.4, display: 'inline-block', width: 'calc(100% - 12px)', textAlign: 'left', backgroundColor: constructorColor, color: textColor, fontFamily: TYPOGRAPHY.family.primary, whiteSpace: 'nowrap', fontSize: '0.9rem', lineHeight: 3 }}>{row.Constructor}</Box>
+                        <Box sx={{ borderRadius: 1.5, px: 1.2, py: 0.4, display: 'inline-block', width: 'calc(100% - 12px)', textAlign: 'left', backgroundColor: constructorColor, color: textColor, fontFamily: TYPOGRAPHY.family.primary, whiteSpace: 'nowrap', fontSize: '0.9rem', lineHeight: 3 }}>{readText(row, 'Constructor')}</Box>
                       </TableCell>
                       <TableCell sx={{ border: 'none', p: 0.5 }}>
-                        <Box data-total="true" sx={{ borderRadius: 1.5, px: 1.2, py: 0.4, display: 'inline-block', width: 'calc(100% - 12px)', textAlign: 'center', backgroundColor: '#ffffff', color: '#333', fontWeight: 800, fontSize: '1.2rem', fontFamily: TYPOGRAPHY.family.mono, boxShadow: '2px 3px 3px rgba(0,0,0,0.3)', lineHeight: 2.2 }}>{row.Total}</Box>
+                        <Box data-total="true" sx={{ borderRadius: 1.5, px: 1.2, py: 0.4, display: 'inline-block', width: 'calc(100% - 12px)', textAlign: 'center', backgroundColor: '#ffffff', color: '#333', fontWeight: 800, fontSize: '1.2rem', fontFamily: TYPOGRAPHY.family.mono, boxShadow: '2px 3px 3px rgba(0,0,0,0.3)', lineHeight: 2.2 }}>{readText(row, 'Total')}</Box>
                       </TableCell>
                       {rounds.map((round) => {
                         const points = row[`${round}_Points`] || '';

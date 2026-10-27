@@ -3,7 +3,6 @@ import {
   Box,
   Typography,
   Grid,
-  Chip,
   Button,
   Stack,
   ToggleButton,
@@ -16,7 +15,9 @@ import DownloadIcon from '@mui/icons-material/Download';
 import Watermark from '../common/Watermark';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
 import { handleExportPNG } from '../utils/exportUtils';
-import { getDriverEmblem,  getDriverPhoto } from '../../utils/driverAssets';
+import { getDriverEmblem } from '../../utils/driverAssets';
+import type { DataRow } from '../../types/data';
+import { readInteger, readText } from '../../utils/dataRow';
 
 // ============================================================
 // 🎨 ЦЕНТРАЛИЗОВАННЫЕ СТИЛИ ШРИФТОВ
@@ -53,7 +54,7 @@ const TYPOGRAPHY = {
 };
 
 interface QualifyingDashboardProps {
-  data: any[];
+  data: DataRow[];
   title: string;
   year?: string;
   circuitName?: string;
@@ -80,6 +81,9 @@ const timeToSeconds = (timeStr: string): number => {
   const seconds = parseFloat(parts[1]);
   return minutes * 60 + seconds;
 };
+
+const parseOptionalLapTime = (value: string): number | null =>
+  isValidTime(value) ? timeToSeconds(value) : null;
 
 const formatTimeFromSeconds = (seconds: number): string => {
   if (!seconds || seconds === 0) return '-';
@@ -114,9 +118,7 @@ const formatGap = (gap: number): string => {
 const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
   data,
   title,
-  year,
-  circuitName,
-  date
+  year
 }) => {
   const dashboardRef = useRef<HTMLDivElement>(null);
   const [viewMode, setViewMode] = useState<'table' | 'gap'>('table');
@@ -128,8 +130,9 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
 
     const currentTime = timeToSeconds(timeStr);
     const sessionTimes = data
-      .filter(row => isValidTime(row[`${session}_Time`]))
-      .map(row => timeToSeconds(row[`${session}_Time`]));
+      .map(row => readText(row, `${session}_Time`))
+      .filter(isValidTime)
+      .map(timeToSeconds);
 
     if (sessionTimes.length === 0) return false;
     const bestTime = Math.min(...sessionTimes);
@@ -142,11 +145,11 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
 
     const sortedDrivers = [...data]
       .map(row => ({
-        pos: parseInt(row.Pos),
-        driver: row.Driver,
-        q1Time: isValidTime(row.Q1_Time) ? timeToSeconds(row.Q1_Time) : null,
-        q2Time: isValidTime(row.Q2_Time) ? timeToSeconds(row.Q2_Time) : null,
-        q3Time: isValidTime(row.Q3_Time) ? timeToSeconds(row.Q3_Time) : null
+        pos: readInteger(row, 'Pos'),
+        driver: readText(row, 'Driver'),
+        q1Time: parseOptionalLapTime(readText(row, 'Q1_Time')),
+        q2Time: parseOptionalLapTime(readText(row, 'Q2_Time')),
+        q3Time: parseOptionalLapTime(readText(row, 'Q3_Time'))
       }))
       .sort((a, b) => a.pos - b.pos);
 
@@ -194,11 +197,12 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
 
   const findBestTime = (session: string): { time: number; driver: string } => {
     const validTimes = data
-      .filter(row => isValidTime(row[`${session}_Time`]))
       .map(row => ({
-        time: timeToSeconds(row[`${session}_Time`]),
-        driver: row.Driver
-      }));
+        time: readText(row, `${session}_Time`),
+        driver: readText(row, 'Driver')
+      }))
+      .filter(item => isValidTime(item.time))
+      .map(item => ({ ...item, time: timeToSeconds(item.time) }));
 
     if (validTimes.length === 0) return { time: 0, driver: '' };
     const best = validTimes.reduce((min, curr) => curr.time < min.time ? curr : min, validTimes[0]);
@@ -297,7 +301,7 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
 
         {/* Best times cards */}
         <Grid container spacing={1.5} sx={{ mb: 3 }}>
-          <Grid item xs={4}>
+          <Grid size={4}>
             <Box sx={{ textAlign: 'center', bgcolor: '#fafafa', borderRadius: 2, p: 1, borderTop: '3px solid #e53935' }}>
               <Typography sx={{ color: '#e53935', fontSize: '0.55rem', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', fontFamily: TYPOGRAPHY.family.primary }}>
                 BEST Q3
@@ -310,7 +314,7 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
               </Typography>
             </Box>
           </Grid>
-          <Grid item xs={4}>
+          <Grid size={4}>
             <Box sx={{ textAlign: 'center', bgcolor: '#fafafa', borderRadius: 2, p: 1, borderTop: '3px solid #ff9800' }}>
               <Typography sx={{ color: '#ff9800', fontSize: '0.55rem', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', fontFamily: TYPOGRAPHY.family.primary }}>
                 BEST Q2
@@ -323,7 +327,7 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
               </Typography>
             </Box>
           </Grid>
-          <Grid item xs={4}>
+          <Grid size={4}>
             <Box sx={{ textAlign: 'center', bgcolor: '#fafafa', borderRadius: 2, p: 1, borderTop: '3px solid #4caf50' }}>
               <Typography sx={{ color: '#4caf50', fontSize: '0.55rem', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', fontFamily: TYPOGRAPHY.family.primary }}>
                 BEST Q1
@@ -427,14 +431,17 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
 
           {/* Строки данных */}
 {data.map((row, idx) => {
-  const driverCode = getDriverCode(row.Driver);
+  const driverCode = getDriverCode(readText(row, 'Driver'));
   const bgColor = getDriverColor(driverCode, year);
-  const textColor = getTextColor(bgColor); // ← вычисляем цвет текста
-  const pos = parseInt(row.Pos);
+  const textColor = getTextColor(bgColor);
+  const pos = readInteger(row, 'Pos');
   const isPodium = pos <= 3;
-  const hasQ1 = isValidTime(row.Q1_Time);
-  const hasQ2 = isValidTime(row.Q2_Time);
-  const hasQ3 = isValidTime(row.Q3_Time);
+  const q1Time = readText(row, 'Q1_Time');
+  const q2Time = readText(row, 'Q2_Time');
+  const q3Time = readText(row, 'Q3_Time');
+  const hasQ1 = isValidTime(q1Time);
+  const hasQ2 = isValidTime(q2Time);
+  const hasQ3 = isValidTime(q3Time);
   const gap = positionGaps[pos];
   const hasGap = gap !== undefined && pos !== 1;
 
@@ -477,7 +484,7 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
   py: 0,                    // ← убираем вертикальные отступы
 
 }}>
-  {row.No}
+  {readText(row, 'No')}
 </Typography>
 
       {/* Гонщик */}
@@ -492,7 +499,7 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
   whiteSpace: 'nowrap',
   textAlign: 'left',
 }}>
-  {row.Driver}
+  {readText(row, 'Driver')}
 </Typography>
 
 {/* Эмблема - исправлено как в RaceResultTable */}
@@ -514,12 +521,12 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
   fontWeight: TYPOGRAPHY.weight.time,
   fontFamily: TYPOGRAPHY.family.mono,
   letterSpacing: TYPOGRAPHY.letterSpacing.time,
-  color: hasQ1 ? (isBestInSession(row.Q1_Time, 'Q1') ? '#9c27b0' : textColor) : '#ccc',
+  color: hasQ1 ? (isBestInSession(q1Time, 'Q1') ? '#9c27b0' : textColor) : '#ccc',
   lineHeight: 0,
   py: 0,
   textAlign: 'right',   // ← добавить
 }}>
-  {hasQ1 ? formatTimeForTable(row.Q1_Time) : '-'}
+  {hasQ1 ? formatTimeForTable(q1Time) : '-'}
 </Typography>
 
 {/* Q2 */}
@@ -528,12 +535,12 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
   fontWeight: TYPOGRAPHY.weight.time,
   fontFamily: TYPOGRAPHY.family.mono,
   letterSpacing: TYPOGRAPHY.letterSpacing.time,
-  color: hasQ2 ? (isBestInSession(row.Q2_Time, 'Q2') ? '#9c27b0' : textColor) : '#ccc',
+  color: hasQ2 ? (isBestInSession(q2Time, 'Q2') ? '#9c27b0' : textColor) : '#ccc',
   lineHeight: 0,
   py: 0,
   textAlign: 'right',   // ← добавить
 }}>
-  {hasQ2 ? formatTimeForTable(row.Q2_Time) : '-'}
+  {hasQ2 ? formatTimeForTable(q2Time) : '-'}
 </Typography>
 
 {/* Q3 */}
@@ -542,12 +549,12 @@ const QualifyingDashboard: React.FC<QualifyingDashboardProps> = ({
   fontWeight: TYPOGRAPHY.weight.time,
   fontFamily: TYPOGRAPHY.family.mono,
   letterSpacing: TYPOGRAPHY.letterSpacing.time,
-  color: hasQ3 ? (isBestInSession(row.Q3_Time, 'Q3') ? '#9c27b0' : (isPodium ? '#ffd700' : textColor)) : '#ccc',
+  color: hasQ3 ? (isBestInSession(q3Time, 'Q3') ? '#9c27b0' : (isPodium ? '#ffd700' : textColor)) : '#ccc',
   lineHeight: 0,
   py: 0,
   textAlign: 'right',   // ← добавить
 }}>
-  {hasQ3 ? formatTimeForTable(row.Q3_Time) : '-'}
+  {hasQ3 ? formatTimeForTable(q3Time) : '-'}
 </Typography>
 
       {/* Интервал */}

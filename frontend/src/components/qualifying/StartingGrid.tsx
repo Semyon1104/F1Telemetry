@@ -6,6 +6,8 @@ import Watermark from '../common/Watermark';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
 import { getDriverEmblem, getDriverCar } from '../../utils/driverAssets';
 import domtoimage from 'dom-to-image';
+import type { DataRow } from '../../types/data';
+import { readInteger, readText } from '../../utils/dataRow';
 
 const TYPOGRAPHY = {
   family: {
@@ -36,7 +38,7 @@ const POSITION_1_GLOW = {
 };
 
 interface StartingGridProps {
-  data: any[];
+  data: DataRow[];
   title: string;
   year?: string;
   circuitName?: string;
@@ -62,18 +64,15 @@ const getPositionColor = (bgColor: string): string => {
 
 // КОНСТАНТЫ ДЛЯ РАЗМЕРОВ
 const EMBLEM_WIDTH_REM = 4.5;
-const EMBLEM_WIDTH_PX = EMBLEM_WIDTH_REM * 16;
 
 const StartingGrid: React.FC<StartingGridProps> = ({
   data,
   title,
-  year,
-  circuitName,
-  date
+  year
 }) => {
   const gridRef = useRef<HTMLDivElement>(null);
 
-  const sortedDrivers = [...data].sort((a, b) => parseInt(a.Pos) - parseInt(b.Pos));
+  const sortedDrivers = [...data].sort((a, b) => readInteger(a, 'Pos') - readInteger(b, 'Pos'));
 
   const leftSide = sortedDrivers.filter((_, idx) => idx % 2 === 0);
   const rightSide = sortedDrivers.filter((_, idx) => idx % 2 === 1);
@@ -85,7 +84,7 @@ const StartingGrid: React.FC<StartingGridProps> = ({
   // Функция для форматирования заголовка
   const getFormattedTitle = () => {
     // Удаляем " - Квалификация" или " - Спринт-квалификация" из конца строки
-    let cleanTitle = title.replace(/ - (Квалификация|Спринт-квалификация)$/, '');
+    const cleanTitle = title.replace(/ - (Квалификация|Спринт-квалификация)$/, '');
 
     // Определяем тип сессии по наличию слов в исходном title
     const isSprintQualifying = title.includes('Спринт-квалификация');
@@ -125,12 +124,21 @@ const StartingGrid: React.FC<StartingGridProps> = ({
 
     await new Promise(resolve => setTimeout(resolve, 100));
 
-    const dataUrl = await domtoimage.toPng(gridRef.current, {
+    const node = gridRef.current;
+    const width = node.offsetWidth;
+    const height = node.offsetHeight;
+    const scale = 3;
+    const dataUrl = await domtoimage.toPng(node, {
       quality: 1,
-      scale: 3,
+      width: width * scale,
+      height: height * scale,
       style: {
-        'box-shadow': 'none'  // dom-toimage лучше обрабатывает тени
-      }
+        'box-shadow': 'none',
+        transform: `scale(${scale})`,
+        'transform-origin': 'top left',
+        width: `${width}px`,
+        height: `${height}px`,
+      },
     });
 
     const link = document.createElement('a');
@@ -239,11 +247,11 @@ const StartingGrid: React.FC<StartingGridProps> = ({
           {/* Левая колонка */}
           <Box sx={{ flex: 1, minWidth: 350, maxWidth: 540 }}>
             {leftSide.map((driver, idx) => {
-              const driverCode = getDriverCode(driver.Driver);
+              const driverCode = getDriverCode(readText(driver, 'Driver'));
               const bgColor = getDriverColor(driverCode, year);
               const textColor = getTextColor(bgColor);
               const positionColor = getPositionColor(bgColor);
-              const position = parseInt(driver.Pos);
+              const position = readInteger(driver, 'Pos');
 
               return (
                 <Box
@@ -325,7 +333,7 @@ const StartingGrid: React.FC<StartingGridProps> = ({
                       textShadow: '1px 1px 2px rgba(0,0,0,0.3)'
                     }}
                   >
-                    {getDriverLastName(driver.Driver)}
+                    {getDriverLastName(readText(driver, 'Driver'))}
                   </Typography>
 
                   <Box
@@ -352,11 +360,11 @@ const StartingGrid: React.FC<StartingGridProps> = ({
           {/* Правая колонка - сдвиг вниз */}
           <Box sx={{ flex: 1, minWidth: 350, maxWidth: 540, mt: `${ROW_HEIGHT / 2}px` }}>
             {rightSide.map((driver, idx) => {
-              const driverCode = getDriverCode(driver.Driver);
+              const driverCode = getDriverCode(readText(driver, 'Driver'));
               const bgColor = getDriverColor(driverCode, year);
               const textColor = getTextColor(bgColor);
               const positionColor = getPositionColor(bgColor);
-              const position = parseInt(driver.Pos);
+              const position = readInteger(driver, 'Pos');
 
               return (
                 <Box
@@ -436,7 +444,7 @@ const StartingGrid: React.FC<StartingGridProps> = ({
                       textShadow: '1px 1px 2px rgba(0,0,0,0.3)'
                     }}
                   >
-                    {getDriverLastName(driver.Driver)}
+                    {getDriverLastName(readText(driver, 'Driver'))}
                   </Typography>
 
                   <Box

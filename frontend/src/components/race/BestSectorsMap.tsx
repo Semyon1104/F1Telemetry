@@ -2,12 +2,28 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Box, CircularProgress, Typography } from '@mui/material';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
+import type { DataRow } from '../../types/data';
+import { readText } from '../../utils/dataRow';
+
+type SectorNumber = 1 | 2 | 3;
+
+interface BestSectorAssignment {
+  colors: Record<SectorNumber, string> | null;
+  bestDriversPerSector: Record<SectorNumber, string | null>;
+  driversWithBorder: string[];
+}
+
+const EMPTY_BEST_SECTOR_ASSIGNMENT: BestSectorAssignment = {
+  colors: null,
+  bestDriversPerSector: { 1: null, 2: null, 3: null },
+  driversWithBorder: [],
+};
 
 interface BestSectorsMapProps {
   raceTitle?: string;
   year?: string;
   sessionType?: string;
-  sectorData?: any[];
+  sectorData?: DataRow[];
   selectedDrivers?: string[];
   isLoading?: boolean;
 }
@@ -151,7 +167,6 @@ const highlightSector = (svgContent: string, sectorColors: {1: string, 2: string
 const BestSectorsMap: React.FC<BestSectorsMapProps> = ({
   raceTitle,
   year,
-  sessionType,
   sectorData = [],
   selectedDrivers = [],
   isLoading = false
@@ -198,30 +213,30 @@ const BestSectorsMap: React.FC<BestSectorsMapProps> = ({
   const getFullNamesFromCodes = (codes: string[]): string[] => {
     return codes
       .map(code => driverCodeToFullName[code])
-      .filter(name => name !== undefined);
+      .filter((name): name is string => name !== undefined);
   };
 
   // Вычисляем цвета секторов и определяем, какие гонщики получат кайму
-  const sectorAssignment = useMemo(() => {
+  const sectorAssignment = useMemo<BestSectorAssignment>(() => {
     if (!sectorData.length || !selectedDrivers.length) {
-      return { colors: null, bestDriversPerSector: {}, driversWithBorder: [] };
+      return EMPTY_BEST_SECTOR_ASSIGNMENT;
     }
 
     const selectedFullNames = getFullNamesFromCodes(selectedDrivers);
     const filteredData = sectorData.filter(item =>
-      selectedFullNames.includes(item.Driver)
+      selectedFullNames.includes(readText(item, 'Driver'))
     );
 
-    const sector1Data = filteredData.filter(s => String(s.Sector) === '1');
-    const sector2Data = filteredData.filter(s => String(s.Sector) === '2');
-    const sector3Data = filteredData.filter(s => String(s.Sector) === '3');
+    const sector1Data = filteredData.filter(s => readText(s, 'Sector') === '1');
+    const sector2Data = filteredData.filter(s => readText(s, 'Sector') === '2');
+    const sector3Data = filteredData.filter(s => readText(s, 'Sector') === '3');
 
-    const getBestDriver = (sectorDataArr: any[]) => {
+    const getBestDriver = (sectorDataArr: DataRow[]) => {
       if (!sectorDataArr.length) return null;
       let best = sectorDataArr[0];
       for (let i = 1; i < sectorDataArr.length; i++) {
-        const currentTime = parseFloat(sectorDataArr[i].Time);
-        const bestTime = parseFloat(best.Time);
+        const currentTime = Number.parseFloat(readText(sectorDataArr[i], 'Time'));
+        const bestTime = Number.parseFloat(readText(best, 'Time'));
         if (currentTime < bestTime) {
           best = sectorDataArr[i];
         }
@@ -234,15 +249,15 @@ const BestSectorsMap: React.FC<BestSectorsMapProps> = ({
     const best3 = getBestDriver(sector3Data);
 
     const bestDriversPerSector = {
-      1: best1?.Driver ? getDriverCode(best1.Driver) : null,
-      2: best2?.Driver ? getDriverCode(best2.Driver) : null,
-      3: best3?.Driver ? getDriverCode(best3.Driver) : null,
+      1: best1 ? getDriverCode(readText(best1, 'Driver')) : null,
+      2: best2 ? getDriverCode(readText(best2, 'Driver')) : null,
+      3: best3 ? getDriverCode(readText(best3, 'Driver')) : null,
     };
 
     const sectorColors = {
-      1: best1?.Driver ? getDriverColor(getDriverCode(best1.Driver), year || '2026') : '#919191',
-      2: best2?.Driver ? getDriverColor(getDriverCode(best2.Driver), year || '2026') : '#919191',
-      3: best3?.Driver ? getDriverColor(getDriverCode(best3.Driver), year || '2026') : '#919191'
+      1: best1 ? getDriverColor(getDriverCode(readText(best1, 'Driver')), year || '2026') : '#919191',
+      2: best2 ? getDriverColor(getDriverCode(readText(best2, 'Driver')), year || '2026') : '#919191',
+      3: best3 ? getDriverColor(getDriverCode(readText(best3, 'Driver')), year || '2026') : '#919191'
     };
 
     // Собираем всех гонщиков, которые есть в секторах (уникальные)
@@ -280,10 +295,6 @@ const BestSectorsMap: React.FC<BestSectorsMapProps> = ({
         }
       }
     }
-
-    console.log('Drivers by color:', driversByColor);
-    console.log('Drivers with border (will have purple outline):', driversWithBorder);
-    console.log('Best drivers per sector:', bestDriversPerSector);
 
     return {
       colors: sectorColors,

@@ -1,4 +1,5 @@
 // src/components/race/RaceResultTable.tsx
+import { API_BASE_URL } from '../../services/api';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Box,
@@ -118,13 +119,13 @@ const RaceResultTable: React.FC<RaceResultTableProps> = ({
         try {
           const raceKey = encodeURIComponent(raceTitle.split(' - ')[0]);
           const response = await fetch(
-            `http://localhost:8000/api/race-result/${raceKey}?year=${year}&session=${sessionType}`
+            `${API_BASE_URL}/api/race-result/${raceKey}?year=${year}&session=${sessionType}`
           );
           const data = await response.json();
           if (data.status === 'success') {
             setRaceResultData(data.data);
             // Проверяем, есть ли колонка Pts с непустыми значениями
-            const hasPointsColumn = data.data.some((row: any) =>
+            const hasPointsColumn = data.data.some((row: RaceResultData) =>
               row.Pts !== undefined && row.Pts !== null && row.Pts !== ''
             );
             setHasPoints(hasPointsColumn);
@@ -239,8 +240,6 @@ const RaceResultTable: React.FC<RaceResultTableProps> = ({
               const driverCode = getDriverCode(driverName);
               const bgColor = getDriverColor(driverCode, year);
               const textColor = getTextColor(bgColor);
-              const pos = parseInt(row.Pos) || 99;
-              const isPodium = pos <= 3;
               const timeValue = row.Time || '';
               const isDnf = isDnfStatus(timeValue);
               const rowBgColor = isDnf

@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import { Box, Typography } from '@mui/material';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
+import type { ChartLabelProps } from '../../types/charts';
 
 const CHART_FONT_FAMILY = "'Formula1-Bold_web_0'";
 
@@ -26,7 +27,7 @@ interface AvgPaceChartProps {
   data: AvgPaceData[];
   colorPalette: string[];
   formatTime: (seconds: number) => string;
-  domain: [number, number] | 'auto';
+  domain: [number, number] | ['auto', 'auto'];
   marginTop?: number;
   marginBottom?: number;
 }
@@ -46,14 +47,14 @@ const getLabelFontSize = (driverCount: number): number => {
 };
 
 // Кастомный рендерер для меток справа от бара с обводкой
-const renderCustomizedLabel = (props: any) => {
-  const { x, y, width, height, value, index, payload, driverCount } = props;
+const renderCustomizedLabel = (props: ChartLabelProps) => {
+  const { x = 0, y = 0, width = 0, height = 0, value, driverCount = 0 } = props;
   if (!value) return null;
 
   // Текст справа от бара
   const offset = 1; // отступ от правого края бара
-  const labelX = x + width + offset;
-  const labelY = y + height / 2;
+  const labelX = Number(x) + Number(width) + offset;
+  const labelY = Number(y) + Number(height) / 2;
 
   const fontSize = getLabelFontSize(driverCount);
 
@@ -96,7 +97,6 @@ const AvgPaceChart: React.FC<AvgPaceChartProps> = ({
 
   preparedData.sort((a, b) => a.avgTime - b.avgTime);
   const driverCount = preparedData.length;
-  const labelFontSize = getLabelFontSize(driverCount);
 
   const getBarSize = () => {
     const count = preparedData.length;
@@ -172,7 +172,7 @@ const AvgPaceChart: React.FC<AvgPaceChartProps> = ({
               dataKey="avgTimeFormatted"
               content={(props) => renderCustomizedLabel({ ...props, driverCount })}
             />
-            {preparedData.map((entry, index) => {
+            {preparedData.map((entry) => {
               const colorCount = colorUsage[entry.color] || 0;
               colorUsage[entry.color] = colorCount + 1;
               const isDuplicate = colorCount > 0;

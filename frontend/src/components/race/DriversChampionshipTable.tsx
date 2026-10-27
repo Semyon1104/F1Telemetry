@@ -21,6 +21,8 @@ import DownloadIcon from '@mui/icons-material/Download';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
 import PersonalChampionshipTable from './PersonalChampionshipTable';
 import html2canvas from 'html2canvas';
+import type { DataRow } from '../../types/data';
+import { readText } from '../../utils/dataRow';
 
 const TYPOGRAPHY = {
   family: {
@@ -52,7 +54,7 @@ const TYPOGRAPHY = {
 };
 
 interface DriversChampionshipTableProps {
-  data: any[] | null;
+  data: DataRow[] | null;
   sessionType?: string;
   title?: string;
   year?: string;
@@ -126,12 +128,10 @@ const cardStyle = {
   fontWeight: TYPOGRAPHY.weight.driver,
   fontFamily: TYPOGRAPHY.family.primary,
   fontSize: '0.9rem'
-};
+} as const;
 
 const DriversChampionshipTable: React.FC<DriversChampionshipTableProps> = ({
   data,
-  sessionType,
-  title,
   year,
   loading,
   onRefresh
@@ -159,8 +159,8 @@ const handleDriverClick = (driverName: string, driverCode: string, total: string
   const clone = originalElement.cloneNode(true) as HTMLElement;
 
   // 1. Проходим по всем ячейкам подиума и заменяем фон
-  const podiumCells = clone.querySelectorAll('[data-podium="true"]');
-  podiumCells.forEach((cell: HTMLElement) => {
+  const podiumCells = clone.querySelectorAll<HTMLElement>('[data-podium="true"]');
+  podiumCells.forEach((cell) => {
     const pos = cell.getAttribute('data-position');
     if (pos === '1') {
       cell.style.background = '#FFD700'; // золото
@@ -176,8 +176,8 @@ const handleDriverClick = (driverName: string, driverCode: string, total: string
   });
 
   // 2. Явно задаём box-shadow для Total (ищем ячейки с текстом Total)
-  const totalBoxes = clone.querySelectorAll('[data-total="true"]');
-  totalBoxes.forEach((box: HTMLElement) => {
+  const totalBoxes = clone.querySelectorAll<HTMLElement>('[data-total="true"]');
+  totalBoxes.forEach((box) => {
     box.style.boxShadow = '2px 3px 3px rgba(0, 0, 0, 0.3)';
     box.style.backgroundColor = '#ffffff';
   });
@@ -243,7 +243,7 @@ const handleDriverClick = (driverName: string, driverCode: string, total: string
   }
 
   // Фильтруем данные: оставляем только строки, где в имени Driver есть точка
-  const filteredData = data.filter(row => row.Driver && row.Driver.includes('.'));
+  const filteredData = data.filter(row => readText(row, 'Driver').includes('.'));
 
   if (filteredData.length === 0) {
     return (
@@ -335,7 +335,7 @@ const handleDriverClick = (driverName: string, driverCode: string, total: string
               </TableHead>
               <TableBody>
                 {filteredData.map((row, idx) => {
-                  const driverCode = getDriverCode(row.Driver);
+                  const driverCode = getDriverCode(readText(row, 'Driver'));
                   const bgColor = getDriverColor(driverCode, year || '2026');
                   const textColor = getTextColor(bgColor);
 
@@ -350,10 +350,10 @@ const handleDriverClick = (driverName: string, driverCode: string, total: string
                           fontSize: '0.9rem',
                           fontWeight: 800
                         }}>
-                          {row.Pos}
+                          {readText(row, 'Pos')}
                         </Box>
                       </TableCell>
-                     <TableCell sx={{ border: 'none', p: 0.5, cursor: 'pointer' }} onClick={() => handleDriverClick(row.Driver, driverCode, row.Total, rounds.map(round => row[`${round}_Pos`] || ''), (idx+1).toString())}>
+                     <TableCell sx={{ border: 'none', p: 0.5, cursor: 'pointer' }} onClick={() => handleDriverClick(readText(row, 'Driver'), driverCode, readText(row, 'Total'), rounds.map(round => readText(row, round + '_Pos')), (idx + 1).toString())}>
                         <Box sx={{
                           ...cardStyle,
                           backgroundColor: bgColor,
@@ -364,7 +364,7 @@ const handleDriverClick = (driverName: string, driverCode: string, total: string
                           lineHeight: 1.3,
                           fontSize: '1.0rem',
                         }}>
-                          {row.Driver}
+                          {readText(row, 'Driver')}
                         </Box>
                       </TableCell>
                       <TableCell sx={{ border: 'none', p: 0.5 }}>
@@ -379,19 +379,19 @@ const handleDriverClick = (driverName: string, driverCode: string, total: string
                           fontFamily: TYPOGRAPHY.family.primary,
                           boxShadow: '2px 3px 3px rgba(0, 0, 0, 0.3)',
                         }}>
-                          {row.Total}
+                          {readText(row, 'Total')}
                         </Box>
                       </TableCell>
                       {rounds.map((round) => {
-                        const positionValue = row[`${round}_Pos`];
+                        const positionValue = readText(row, round + '_Pos');
                         const formattedPosition = formatPosition(positionValue);
-                        const podiumStyle = getPodiumStyle(positionValue);
+                        const podiumStyle = getPodiumStyle(readText(row, round + '_Pos'));
 
                         return (
                           <TableCell key={round} sx={{ border: 'none', p: 0.5, textAlign: 'center' }}>
                             {podiumStyle ? (
                               <Box data-podium="true"
-    data-position={positionValue}
+    data-position={readText(row, round + '_Pos')}
     sx={{
                                 ...cardStyle,
                                 ...podiumStyle,

@@ -1,4 +1,5 @@
 // src/components/race/GapChart.tsx
+import { API_BASE_URL } from '../../services/api';
 import React, { useState, useEffect } from 'react';
 import {
   LineChart,
@@ -8,9 +9,13 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
+  ReferenceLine,
 } from 'recharts';
 import { Box, Typography, CircularProgress, Paper, Stack } from '@mui/material';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
+import type { DataRow } from '../../types/data';
+import type { ChartTooltipEntry, ChartTooltipProps } from '../../types/charts';
+import { readInteger, readText } from '../../utils/dataRow';
 
 // Единый шрифт для всего графика
 const CHART_FONT_FAMILY = "'Formula1-Bold_web_0'";
@@ -24,9 +29,18 @@ interface GapChartProps {
 
 interface RawDataPoint {
   Lap: number;
-  DriverNo: string;
-  Gap: string;
-  LapTime: string;
+  DriverNo: string | number;
+  Gap: string | number | null;
+  LapTime: string | number | null;
+}
+
+interface ProcessedDataPoint {
+  lap: number;
+  driverNo: string;
+  cumulativeTime: number;
+  gapSeconds: number;
+  reportedGap: number | null;
+  calculatedGap: number;
 }
 
 interface ChartDataPoint {
@@ -54,29 +68,32 @@ const getDriverCodeFromName = (driverName: string): string => {
   return lastName.slice(0, 3).toUpperCase();
 };
 
-const getDriverCode = (driverName: string): string => {
-  const nameParts = driverName.split(' ');
-  const lastName = nameParts[nameParts.length - 1];
-  return lastName.slice(0, 3).toUpperCase();
+
+const formatTooltipValue = (value: ChartTooltipEntry['value']): string => {
+  const numericValue = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(numericValue)) return '-';
+  return numericValue < 0.0005 ? 'LEADER' : `+${numericValue.toFixed(3)} s`;
 };
 
-const CustomTooltip = ({ active, payload, label, formatTime }: any) => {
-  if (active && payload && payload.length) {
-    const driversData = payload.filter((p: any) => p.dataKey !== '+1 Lap');
-    if (driversData.length === 0) return null;
-    return (
-      <Box sx={{ bgcolor: 'rgba(0, 0, 0, 0.8)', color: 'white', p: 0.5, px: 1, borderRadius: 0.5, fontSize: '0.65rem', fontFamily: CHART_FONT_FAMILY, minWidth: 'auto', maxWidth: 'none', whiteSpace: 'nowrap' }}>
-        <Typography variant="caption" sx={{ fontSize: '0.65rem', fontWeight: 'bold', display: 'block', fontFamily: CHART_FONT_FAMILY }}>LAP {label}</Typography>
-        {driversData.slice(0, 5).map((entry: any, idx: number) => (
-          <Typography key={idx} variant="caption" sx={{ fontSize: '0.6rem', display: 'block', color: entry.color, fontFamily: CHART_FONT_FAMILY }}>
-            {entry.name}: {entry.value?.toFixed(1)}
-          </Typography>
-        ))}
-        {driversData.length > 5 && <Typography variant="caption" sx={{ fontSize: '0.6rem', color: '#888', fontFamily: CHART_FONT_FAMILY }}>+ {driversData.length - 5} more</Typography>}
-      </Box>
-    );
-  }
-  return null;
+const CustomTooltip = ({ active, payload, label }: ChartTooltipProps) => {
+  if (!active || !payload?.length) return null;
+
+  const driversData = [...payload]
+    .filter((entry) => entry.value !== null && entry.value !== undefined && Number.isFinite(Number(entry.value)))
+    .sort((a, b) => Number(a.value) - Number(b.value));
+  if (driversData.length === 0) return null;
+
+  return (
+    <Box sx={{ bgcolor: 'rgba(0, 0, 0, 0.8)', color: 'white', p: 0.5, px: 1, borderRadius: 0.5, fontSize: '0.65rem', fontFamily: CHART_FONT_FAMILY, minWidth: 'auto', maxWidth: 'none', whiteSpace: 'nowrap' }}>
+      <Typography variant="caption" sx={{ fontSize: '0.65rem', fontWeight: 'bold', display: 'block', fontFamily: CHART_FONT_FAMILY }}>LAP {label}</Typography>
+      {driversData.slice(0, 5).map((entry, idx) => (
+        <Typography key={idx} variant="caption" sx={{ fontSize: '0.6rem', display: 'block', color: entry.color, fontFamily: CHART_FONT_FAMILY }}>
+          {entry.name}: {formatTooltipValue(entry.value)}
+        </Typography>
+      ))}
+      {driversData.length > 5 && <Typography variant="caption" sx={{ fontSize: '0.6rem', color: '#888', fontFamily: CHART_FONT_FAMILY }}>+ {driversData.length - 5} more</Typography>}
+    </Box>
+  );
 };
 
 const GapChart: React.FC<GapChartProps> = ({
@@ -89,7 +106,7 @@ const GapChart: React.FC<GapChartProps> = ({
   const [startingPositions, setStartingPositions] = useState<StartingPosition[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [medianLapTime, setMedianLapTime] = useState<number>(75);
+  const [lapReferenceSeconds, setLapReferenceSeconds] = useState(0);
 
   // Загрузка стартовых позиций из квалификации
   useEffect(() => {
@@ -97,17 +114,17 @@ const GapChart: React.FC<GapChartProps> = ({
       if (!raceTitle || !year) return;
       try {
         const raceKey = encodeURIComponent(raceTitle.split(' - ')[0]);
-        const response = await fetch(`http://localhost:8000/api/qualifying/${raceKey}?year=${year}`);
+        const response = await fetch(`${API_BASE_URL}/api/qualifying/${raceKey}?year=${year}`);
         const result = await response.json();
         if (result.status === 'success' && result.data) {
           const positions: StartingPosition[] = result.data
-            .filter((item: any) => item.Q1_Time && item.Q1_Time !== '-')
-            .map((item: any) => ({
-              pos: parseInt(item.Pos),
-              driverNo: item.No,
-              driverCode: getDriverCodeFromName(item.Driver)
+            .filter((row: DataRow) => readText(row, 'Q1_Time') && readText(row, 'Q1_Time') !== '-')
+            .map((row: DataRow) => ({
+              pos: readInteger(row, 'Pos'),
+              driverNo: readText(row, 'No'),
+              driverCode: getDriverCodeFromName(readText(row, 'Driver'))
             }))
-            .sort((a, b) => a.pos - b.pos);
+            .sort((a: StartingPosition, b: StartingPosition) => a.pos - b.pos);
           setStartingPositions(positions);
         }
       } catch (err) {
@@ -121,172 +138,199 @@ const GapChart: React.FC<GapChartProps> = ({
     const loadData = async () => {
       if (!raceTitle) return;
       setLoading(true);
+      setLapReferenceSeconds(0);
       try {
         const raceKey = encodeURIComponent(raceTitle.split(' - ')[0]);
-        const response = await fetch(`http://localhost:8000/api/race-history/${raceKey}?year=${year}&session=${sessionType || 'race'}`);
+        const response = await fetch(`${API_BASE_URL}/api/race-history/${raceKey}?year=${year}&session=${sessionType || 'race'}`);
         const result = await response.json();
 
         if (result.status === 'success' && result.data) {
           const rawData: RawDataPoint[] = result.data;
 
-          const timeToSeconds = (timeStr: string): number | null => {
-            if (!timeStr || timeStr === '') return null;
-            try {
-              if (timeStr.includes(':')) {
-                const parts = timeStr.split(':');
-                return parseInt(parts[0]) * 60 + parseFloat(parts[1]);
-              }
-              return parseFloat(timeStr);
-            } catch { return null; }
+          const timeToSeconds = (value: RawDataPoint['LapTime']): number | null => {
+            if (value === null || value === undefined || value === '') return null;
+            if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+
+            const normalized = value.trim().replace(',', '.');
+            if (!normalized) return null;
+
+            const parts = normalized.split(':');
+            if (parts.length === 2) {
+              const minutes = Number(parts[0]);
+              const seconds = Number(parts[1]);
+              return Number.isFinite(minutes) && Number.isFinite(seconds)
+                ? minutes * 60 + seconds
+                : null;
+            }
+            if (parts.length === 3) {
+              const hours = Number(parts[0]);
+              const minutes = Number(parts[1]);
+              const seconds = Number(parts[2]);
+              return Number.isFinite(hours) && Number.isFinite(minutes) && Number.isFinite(seconds)
+                ? hours * 3600 + minutes * 60 + seconds
+                : null;
+            }
+
+            const seconds = Number(normalized);
+            return Number.isFinite(seconds) ? seconds : null;
           };
 
-          const dataWithSeconds = rawData.map(item => ({ ...item, LapTimeSec: timeToSeconds(item.LapTime) }));
-          const sortedData = [...dataWithSeconds].sort((a, b) => {
-            const aNo = String(a.DriverNo);
-            const bNo = String(b.DriverNo);
-            if (aNo === bNo) return a.Lap - b.Lap;
-            return aNo.localeCompare(bNo);
-          });
+          const gapToSeconds = (value: RawDataPoint['Gap']): number | null => {
+            if (value === null || value === undefined) return null;
+            if (typeof value === 'number') return Number.isFinite(value) ? value : null;
 
-          const processedData: any[] = [];
-          const driverGroups = new Map<string, typeof sortedData>();
-          for (const item of sortedData) {
-            if (!driverGroups.has(item.DriverNo)) driverGroups.set(item.DriverNo, []);
-            driverGroups.get(item.DriverNo)!.push(item);
+            const normalized = value.trim().replace(',', '.');
+            if (!normalized || normalized.toUpperCase() === 'PIT') return null;
+
+            const seconds = Number(normalized);
+            return Number.isFinite(seconds) ? seconds : null;
+          };
+
+          const normalizedData = rawData
+            .map((item) => ({
+              lap: Number(item.Lap),
+              driverNo: item.DriverNo === null || item.DriverNo === undefined
+                ? ''
+                : String(item.DriverNo).trim(),
+              lapTimeSeconds: timeToSeconds(item.LapTime),
+              reportedGap: gapToSeconds(item.Gap),
+            }))
+            .filter((item) => Number.isFinite(item.lap) && item.lap > 0 && item.driverNo !== '')
+            .sort((a, b) => a.driverNo === b.driverNo
+              ? a.lap - b.lap
+              : a.driverNo.localeCompare(b.driverNo));
+
+          const allLapTimes = normalizedData
+            .map((item) => item.lapTimeSeconds)
+            .filter((time): time is number => time !== null)
+            .sort((a, b) => a - b);
+          const medianTime = allLapTimes.length > 0
+            ? allLapTimes[Math.floor(allLapTimes.length / 2)]
+            : 0;
+          setLapReferenceSeconds(medianTime);
+
+          const driverGroups = new Map<string, typeof normalizedData>();
+          for (const item of normalizedData) {
+            const laps = driverGroups.get(item.driverNo) || [];
+            laps.push(item);
+            driverGroups.set(item.driverNo, laps);
           }
 
-          const allLapTimes = sortedData.map(d => d.LapTimeSec).filter(t => t !== null) as number[];
-          allLapTimes.sort((a, b) => a - b);
-          const medianTime = allLapTimes[Math.floor(allLapTimes.length / 2)] || 90;
-          setMedianLapTime(medianTime);
+          const processedData: ProcessedDataPoint[] = [];
+          const processedByDriver = new Map<string, ProcessedDataPoint[]>();
+          const pointsByLap = new Map<number, ProcessedDataPoint[]>();
 
           for (const [driverNo, laps] of driverGroups) {
             let cumulative = 0;
             let lastLap = 0;
             for (const lap of laps) {
-              if (lastLap > 0 && lap.Lap > lastLap + 1) {
-                const missingLaps = lap.Lap - lastLap - 1;
-                cumulative += missingLaps * medianTime;
+              if (lastLap > 0 && lap.lap > lastLap + 1) {
+                cumulative += (lap.lap - lastLap - 1) * medianTime;
               }
-              if (lap.LapTimeSec) cumulative += lap.LapTimeSec;
-              lastLap = lap.Lap;
-              processedData.push({ lap: lap.Lap, driverNo: driverNo, cumulativeTime: cumulative, gapSeconds: 0, lapOffset: 0, isLapped: false, deviation: 0, adjustedTime: 0 });
+              if (lap.lapTimeSeconds !== null) cumulative += lap.lapTimeSeconds;
+              lastLap = lap.lap;
+
+              const point: ProcessedDataPoint = {
+                lap: lap.lap,
+                driverNo,
+                cumulativeTime: cumulative,
+                gapSeconds: 0,
+                reportedGap: lap.reportedGap,
+                calculatedGap: 0,
+              };
+              processedData.push(point);
+
+              const driverPoints = processedByDriver.get(driverNo) || [];
+              driverPoints.push(point);
+              processedByDriver.set(driverNo, driverPoints);
+
+              const lapPoints = pointsByLap.get(lap.lap) || [];
+              lapPoints.push(point);
+              pointsByLap.set(lap.lap, lapPoints);
             }
           }
 
           const leaderByLap = new Map<number, number>();
           for (const dp of processedData) {
-            const currentLeader = leaderByLap.get(dp.lap) || Infinity;
+            const currentLeader = leaderByLap.get(dp.lap) ?? Infinity;
             if (dp.cumulativeTime < currentLeader) leaderByLap.set(dp.lap, dp.cumulativeTime);
           }
 
           for (const dp of processedData) {
-            const leaderTime = leaderByLap.get(dp.lap) || 0;
-            dp.gapSeconds = dp.cumulativeTime - leaderTime;
+            const leaderTime = leaderByLap.get(dp.lap);
+            if (leaderTime === undefined) continue;
+            dp.calculatedGap = Math.max(0, dp.cumulativeTime - leaderTime);
           }
 
-          for (const [driverNo, laps] of driverGroups) {
-            let isLapped = false;
-            let lapOffset = 0;
-            let consecutiveMissing = 0;
-            const driverProcessed = processedData.filter(d => d.driverNo === driverNo);
-            for (let i = 0; i < driverProcessed.length; i++) {
-              const dp = driverProcessed[i];
-              const gap = dp.gapSeconds;
-              if (isLapped) {
-                if (gap > (lapOffset + 1) * medianTime * 0.8) lapOffset = Math.floor(gap / medianTime);
-                dp.isLapped = true;
-                dp.lapOffset = lapOffset;
-                continue;
-              }
-              if (!isLapped && gap > medianTime * 0.8) {
-                isLapped = true;
-                lapOffset = Math.floor(gap / medianTime);
-                dp.isLapped = true;
-                dp.lapOffset = lapOffset;
-                continue;
-              }
-              if (dp.lapTime === '' || dp.lapTime === null) {
-                consecutiveMissing++;
-                if (consecutiveMissing > 2 && i > 0) {
-                  const prevGap = driverProcessed[i-1]?.gapSeconds || 0;
-                  if (prevGap > medianTime * 0.5) {
-                    isLapped = true;
-                    lapOffset = Math.floor(prevGap / medianTime);
-                    dp.isLapped = true;
-                    dp.lapOffset = lapOffset;
-                  }
-                }
-              } else {
-                consecutiveMissing = 0;
-              }
+          const leaderKeys = new Set<string>();
+          for (const [lap, lapPoints] of pointsByLap) {
+            const candidates = lapPoints.filter(
+              (dp) => dp.reportedGap === null || Math.abs(dp.reportedGap) < 0.0005,
+            );
+            const leaderPool = candidates.length > 0 ? candidates : lapPoints;
+            let leader = leaderPool[0];
+            for (const dp of leaderPool) {
+              if (dp.cumulativeTime < leader.cumulativeTime) leader = dp;
             }
+            leaderKeys.add(`${lap}:${leader.driverNo}`);
           }
 
-          for (const dp of processedData) {
-            const correctedCumulative = dp.cumulativeTime - (dp.lapOffset * medianTime);
-            const adjustedLap = dp.lap - dp.lapOffset;
-            const idealTime = adjustedLap * medianTime;
-            dp.deviation = correctedCumulative - idealTime;
-          }
+          for (const points of processedByDriver.values()) {
+            const anchors = points.filter(
+              (dp): dp is ProcessedDataPoint & { reportedGap: number } => dp.reportedGap !== null,
+            );
+            let previousAnchor: (ProcessedDataPoint & { reportedGap: number }) | null = null;
+            let nextAnchorIndex = 0;
 
-          const numberToCode: { [key: string]: string } = {};
-          Object.keys(driverNumberToCode).forEach(num => { numberToCode[num] = driverNumberToCode[num]; });
+            for (const dp of points) {
+              while (nextAnchorIndex < anchors.length && anchors[nextAnchorIndex].lap <= dp.lap) {
+                previousAnchor = anchors[nextAnchorIndex];
+                nextAnchorIndex++;
+              }
+              const nextAnchor = anchors[nextAnchorIndex] ?? null;
 
-          const selectedProcessedData = processedData.filter(dp => selectedDrivers.includes(numberToCode[dp.driverNo]));
-          const deviations = selectedProcessedData.map(d => d.deviation).filter(d => !isNaN(d));
-          const minDev = deviations.length ? Math.min(...deviations) : 0;
-          const maxDev = deviations.length ? Math.max(...deviations) : 1;
-          const rangeDev = maxDev - minDev || 1;
-
-          for (const dp of processedData) {
-            if (selectedDrivers.includes(numberToCode[dp.driverNo])) {
-              dp.adjustedTime = 100 * (1 - (dp.deviation - minDev) / rangeDev);
-            } else {
-              dp.adjustedTime = 50;
+              if (leaderKeys.has(`${dp.lap}:${dp.driverNo}`)) {
+                dp.gapSeconds = 0;
+              } else if (dp.reportedGap !== null) {
+                dp.gapSeconds = Math.max(0, dp.reportedGap);
+              } else if (previousAnchor && nextAnchor) {
+                const lapSpan = nextAnchor.lap - previousAnchor.lap;
+                const fraction = lapSpan > 0
+                  ? (dp.lap - previousAnchor.lap) / lapSpan
+                  : 0;
+                dp.gapSeconds = previousAnchor.reportedGap
+                  + (nextAnchor.reportedGap - previousAnchor.reportedGap) * fraction;
+              } else if (previousAnchor) {
+                dp.gapSeconds = Math.max(
+                  0,
+                  previousAnchor.reportedGap + (dp.calculatedGap - previousAnchor.calculatedGap),
+                );
+              } else if (nextAnchor) {
+                dp.gapSeconds = Math.max(
+                  0,
+                  nextAnchor.reportedGap - (nextAnchor.calculatedGap - dp.calculatedGap),
+                );
+              } else {
+                dp.gapSeconds = Math.max(0, dp.calculatedGap);
+              }
             }
           }
 
           const laps = [...new Set(processedData.map(d => d.lap))].sort((a, b) => a - b);
-          const oneLapPoints: ChartDataPoint[] = [];
-          for (const lap of laps) {
-            const lapData = processedData.filter(d => d.lap === lap);
-            const leaderDeviation = Math.min(...lapData.map(d => d.deviation));
-            const oneLapDeviation = leaderDeviation + medianTime;
-            const oneLapAdjusted = 100 * (1 - (oneLapDeviation - minDev) / rangeDev);
-            oneLapPoints.push({ lap, '+1 Lap': oneLapAdjusted });
-          }
-
           const chartDataMap = new Map<number, ChartDataPoint>();
           for (const lap of laps) chartDataMap.set(lap, { lap });
 
           for (const dp of processedData) {
-            const code = numberToCode[dp.driverNo];
-            if (code && selectedDrivers.includes(code)) {
+            const code = driverNumberToCode[dp.driverNo] || dp.driverNo;
+            if (selectedDrivers.includes(code)) {
               const point = chartDataMap.get(dp.lap);
               if (point) {
-                const oneLapVal = oneLapPoints.find(p => p.lap === dp.lap)?.['+1 Lap'] || 50;
-                let adjusted = dp.adjustedTime;
-                if (dp.isLapped) {
-                  const lapsBehind = dp.lapOffset;
-                  let basePosition = oneLapVal - 0.5;
-                  const extraDrop = lapsBehind * 5;
-                  adjusted = basePosition - extraDrop;
-                  const withinLapGap = dp.gapSeconds % medianLapTime;
-                  const extraWithinLap = (withinLapGap / medianLapTime) * 7;
-                  adjusted = adjusted - extraWithinLap;
-                }
-                point[code] = adjusted;
+                point[code] = dp.gapSeconds;
               }
             }
           }
 
-          for (const point of oneLapPoints) {
-            const existing = chartDataMap.get(point.lap);
-            if (existing) existing['+1 Lap'] = point['+1 Lap'];
-            else chartDataMap.set(point.lap, point);
-          }
-
+          setError(null);
           setChartData(Array.from(chartDataMap.values()).sort((a, b) => a.lap - b.lap));
         } else {
           setError('No data available');
@@ -317,11 +361,6 @@ const GapChart: React.FC<GapChartProps> = ({
   }));
 
   // Подсчитываем количество вхождений каждого цвета
-  const colorCount: { [key: string]: number } = {};
-  driversWithColors.forEach(({ color }) => {
-    colorCount[color] = (colorCount[color] || 0) + 1;
-  });
-
   // Определяем, какой по счёту каждый цвет
   const colorOccurrence: { [key: string]: number } = {};
   const driversWithDash = driversWithColors.map(({ driver, color }) => {
@@ -332,6 +371,13 @@ const GapChart: React.FC<GapChartProps> = ({
   });
 
   const chartHeight = 700;
+  const maxSeriesGap = chartData.reduce((max, point) => {
+    for (const [key, value] of Object.entries(point)) {
+      if (key !== 'lap' && typeof value === 'number' && value > max) max = value;
+    }
+    return max;
+  }, 0);
+  const chartMaxGap = Math.max(maxSeriesGap, lapReferenceSeconds, 1);
 
   return (
     <Box>
@@ -362,15 +408,15 @@ const GapChart: React.FC<GapChartProps> = ({
                 tick={{ fontSize: 11, fontFamily: CHART_FONT_FAMILY, fontWeight: 500 }}
                 interval={Math.floor(chartData.length / 15)}
               />
-              <YAxis hide={true} domain={[0, 100]} />
-              <Tooltip content={<CustomTooltip formatTime={(v) => v} />} />
+              <YAxis hide={true} domain={[chartMaxGap, 0]} />
+              <Tooltip content={<CustomTooltip />} />
               {driversWithDash.map(({ driver, color, isDash }) => {
                 const textColor = getTextColor(color);
                 const needsOutline = color === '#FFFFFF' || color === '#FFF' || textColor === '#000';
                 return (
                   <Line
                     key={driver}
-                    type="monotone"
+                    type="linear"
                     dataKey={driver}
                     name={driver}
                     stroke={color}
@@ -382,16 +428,14 @@ const GapChart: React.FC<GapChartProps> = ({
                   />
                 );
               })}
-              <Line
-                type="monotone"
-                dataKey="+1 Lap"
-                name="+1 Lap"
-                stroke="#ff0000"
-                strokeWidth={2}
-                strokeDasharray="5 5"
-                dot={false}
-                connectNulls={true}
-              />
+              {lapReferenceSeconds > 0 && (
+                <ReferenceLine
+                  y={lapReferenceSeconds}
+                  stroke="#ff0000"
+                  strokeWidth={2}
+                  strokeDasharray="5 5"
+                />
+              )}
             </LineChart>
           </ResponsiveContainer>
         </Box>
@@ -407,7 +451,7 @@ const GapChart: React.FC<GapChartProps> = ({
 if (isDash) {
   borderStyle = `2px dashed #333`;  // всегда чёрный для пунктира
 } else if (needsOutline) {
-
+  borderStyle = '1px solid #333';
 }
 
     return (

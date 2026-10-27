@@ -135,29 +135,6 @@ body {
   font-display: swap;
 }
 
-@font-face {
-  font-family: 'Titillium Web';
-  src: url('./assets/fonts/TitilliumWeb-Bold.woff2') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Roboto Mono';
-  src: url('./assets/fonts/RobotoMono-Medium.woff2') format('woff2');
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Roboto Mono';
-  src: url('./assets/fonts/RobotoMono-Bold.woff2') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
 
 h1,
 h2 {

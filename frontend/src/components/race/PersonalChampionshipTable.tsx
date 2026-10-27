@@ -54,51 +54,32 @@ const trimRoundName = (round: string): string => {
   return underscoreIndex !== -1 ? round.substring(0, underscoreIndex) : round;
 };
 
-const PersonalChampionshipTable: React.FC<PersonalChampionshipTableProps> = ({
-  driverName,
-  driverCode,
-  total,
-  rounds,
-  positions,
-  year,
-  championshipPosition,
-}) => {
-  const bgColor = getDriverColor(driverCode, year || '2026');
-  const textColor = getTextColor(bgColor);
-  const teamEmblem = getDriverEmblem(driverCode);
-  const driverPhoto = getDriverPhotoPersonal(driverCode);
+const formatPosition = (value: string): string => {
+  if (!value || value === '') return '-';
+  if (!isNaN(Number(value)) && value.trim() !== '') return formatOrdinal(value);
+  if (value.toUpperCase().startsWith('N')) return value;
+  return '-';
+};
 
-  const formatPosition = (value: string): string => {
-    if (!value || value === '') return '-';
-    if (!isNaN(Number(value)) && value.trim() !== '') return formatOrdinal(value);
-    if (value.toUpperCase().startsWith('N')) return value;
-    return '-';
-  };
+const RoundTable = ({ roundsData, positionsData }: { roundsData: string[]; positionsData: string[] }) => (
+  <TableContainer
+    component={Paper}
+    sx={{
+      overflowX: 'hidden',
+      bgcolor: 'transparent',
+      boxShadow: 'none',
+      height: '100%',
+    }}
+  >
+    <Table size="small" sx={{ borderCollapse: 'collapse' }}>
+      <TableBody>
+        {roundsData.map((round, idx) => {
+          const rawPos = positionsData[idx];
+          const formatted = formatPosition(rawPos);
+          const color = getPositionColor(rawPos);
+          const trimmedRound = trimRoundName(round);
 
-  const mid = Math.ceil(rounds.length / 2);
-  const leftRounds = rounds.slice(0, mid);
-  const leftPositions = positions.slice(0, mid);
-  const rightRounds = rounds.slice(mid);
-  const rightPositions = positions.slice(mid);
-
-  const RoundTable = ({ roundsData, positionsData }: { roundsData: string[]; positionsData: string[] }) => (
-    <TableContainer
-      component={Paper}
-      sx={{
-        overflowX: 'hidden',
-        bgcolor: 'transparent',
-        boxShadow: 'none',
-        height: '100%',
-      }}
-    >
-      <Table size="small" sx={{ borderCollapse: 'collapse' }}>
-        <TableBody>
-          {roundsData.map((round, idx) => {
-            const rawPos = positionsData[idx];
-            const formatted = formatPosition(rawPos);
-            const color = getPositionColor(rawPos);
-            const trimmedRound = trimRoundName(round);
-            return (
+  return (
               <TableRow key={round} sx={{ '& td': { borderBottom: 'none' } }}>
                 <TableCell
                   sx={{
@@ -145,6 +126,26 @@ const PersonalChampionshipTable: React.FC<PersonalChampionshipTableProps> = ({
       </Table>
     </TableContainer>
   );
+
+const PersonalChampionshipTable: React.FC<PersonalChampionshipTableProps> = ({
+  driverName,
+  driverCode,
+  total,
+  rounds,
+  positions,
+  year,
+  championshipPosition,
+}) => {
+  const bgColor = getDriverColor(driverCode, year || '2026');
+  const textColor = getTextColor(bgColor);
+  const teamEmblem = getDriverEmblem(driverCode);
+  const driverPhoto = getDriverPhotoPersonal(driverCode);
+
+  const mid = Math.ceil(rounds.length / 2);
+  const leftRounds = rounds.slice(0, mid);
+  const leftPositions = positions.slice(0, mid);
+  const rightRounds = rounds.slice(mid);
+  const rightPositions = positions.slice(mid);
 
   return (
     <Box

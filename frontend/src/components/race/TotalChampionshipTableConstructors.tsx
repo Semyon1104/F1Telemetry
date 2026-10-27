@@ -10,6 +10,8 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import DownloadIcon from '@mui/icons-material/Download';
 import { getDriverCar, getDriverEmblem } from '../../utils/driverAssets';
 import html2canvas from 'html2canvas';
+import type { DataRow } from '../../types/data';
+import { readInteger, readText } from '../../utils/dataRow';
 
 const TYPOGRAPHY = {
   family: {
@@ -95,7 +97,7 @@ const getTextColorForBg = (bgColor: string): string => {
 };
 
 interface TotalChampionshipTableConstructorsProps {
-  data: any[] | null;
+  data: DataRow[] | null;
   sessionType?: string;
   title?: string;
   year?: string;
@@ -105,7 +107,6 @@ interface TotalChampionshipTableConstructorsProps {
 
 const TotalChampionshipTableConstructors: React.FC<TotalChampionshipTableConstructorsProps> = ({
   data,
-  sessionType,
   title,
   year,
   loading,
@@ -114,13 +115,13 @@ const TotalChampionshipTableConstructors: React.FC<TotalChampionshipTableConstru
   const tableRef = useRef<HTMLDivElement>(null);
 
   const filteredConstructors = (data || [])
-    .filter(row => row.Constructor && row.Constructor.trim() !== '')
-    .sort((a, b) => parseInt(a.Pos) - parseInt(b.Pos));
+    .filter(row => readText(row, 'Constructor').trim() !== '')
+    .sort((a, b) => readInteger(a, 'Pos') - readInteger(b, 'Pos'));
 
   // Находим максимальное количество очков для позиционирования
-  const maxPoints = Math.max(...filteredConstructors.map(c => parseInt(c.Total) || 0), 1);
+  const maxPoints = Math.max(...filteredConstructors.map(c => readInteger(c, 'Total')), 1);
   // Находим минимальное количество очков
-  const minPoints = Math.min(...filteredConstructors.map(c => parseInt(c.Total) || 0), 0);
+  const minPoints = Math.min(...filteredConstructors.map(c => readInteger(c, 'Total')), 0);
   const pointsRange = maxPoints - minPoints;
 
   const getHeaderTitle = () => {
@@ -229,18 +230,18 @@ const TotalChampionshipTableConstructors: React.FC<TotalChampionshipTableConstru
           {/* Одна колонка конструкторов */}
           <Box sx={{ width: '100%', maxWidth: 1100 }}>
             {filteredConstructors.map((constructor) => {
-              const constructorColor = getConstructorColor(constructor.Constructor);
+              const constructorColor = getConstructorColor(readText(constructor, 'Constructor'));
               const textColor = getTextColorForBg(constructorColor);
-              const shortName = getShortConstructorName(constructor.Constructor);
-              const position = parseInt(constructor.Pos);
+              const shortName = getShortConstructorName(readText(constructor, 'Constructor'));
+              const position = readInteger(constructor, 'Pos');
               const isTop3 = position === 1;
-              const teamCode = getTeamCodeFromConstructor(constructor.Constructor);
+              const teamCode = getTeamCodeFromConstructor(readText(constructor, 'Constructor'));
               const carImage = getDriverCar(teamCode);
               const emblemImage = getDriverEmblem(teamCode);
               const emblemHeight = emblemSizes[teamCode] || 35;
 
               // Вычисляем отступ для фото машины на основе очков (от 0% до 70%)
-              const points = parseInt(constructor.Total) || 0;
+              const points = readInteger(constructor, 'Total');
               let carMarginLeft = 0;
               if (pointsRange > 0) {
                 // Нормализуем значение от 0 до 1, где 0 - минимум очков, 1 - максимум
@@ -251,7 +252,7 @@ const TotalChampionshipTableConstructors: React.FC<TotalChampionshipTableConstru
 
               return (
                 <Box
-                  key={constructor.Pos}
+                  key={readText(constructor, 'Pos')}
                   sx={{
                     display: 'flex',
                     alignItems: 'center',
@@ -371,7 +372,7 @@ const TotalChampionshipTableConstructors: React.FC<TotalChampionshipTableConstru
                     py: 0.5,
                     mr: 1
                   }}>
-                    {constructor.Total}
+                    {readText(constructor, 'Total')}
                   </Typography>
                 </Box>
               );

@@ -1,13 +1,12 @@
-import React from 'react';
 import { Box, Button } from '@mui/material';
 
-interface ViewToggleProps {
-  value: string;
-  onChange: (value: any) => void;
-  options: { value: string; label: string }[];
+interface ViewToggleProps<T extends string> {
+  value: T;
+  onChange: (value: T) => void;
+  options: { value: T; label: string }[];
 }
 
-const ViewToggle: React.FC<ViewToggleProps> = ({ value, onChange, options }) => {
+function ViewToggle<T extends string>({ value, onChange, options }: ViewToggleProps<T>) {
   return (
     <Box
       sx={{
@@ -32,6 +31,6 @@ const ViewToggle: React.FC<ViewToggleProps> = ({ value, onChange, options }) => 
       ))}
     </Box>
   );
-};
+}
 
 export default ViewToggle;

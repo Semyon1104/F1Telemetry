@@ -1,10 +1,12 @@
 // src/components/race/FastResultTable.tsx
 import React, { useRef, useState } from 'react';
-import { Box, Typography, Paper, Button, CircularProgress, IconButton } from '@mui/material';
+import { Box, Typography, Paper, Button, CircularProgress } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import DownloadIcon from '@mui/icons-material/Download';
-import { getDriverColor, getTextColor } from '../utils/driverColors';
+import { getDriverColor } from '../utils/driverColors';
 import { getDriverPhoto } from '../../utils/driverAssets';
+import type { DataRow } from '../../types/data';
+import { readText } from '../../utils/dataRow';
 import html2canvas from 'html2canvas';
 import PhotoUploader from './PhotoUploader';
 import Dialog from '@mui/material/Dialog';
@@ -77,7 +79,7 @@ const getDriverNumber = (driverCode: string): string => {
 };
 
 interface FastResultTableProps {
-  data: any[] | null;
+  data: DataRow[] | null;
   sessionType?: string;
   round?: string;
   title?: string;
@@ -212,7 +214,7 @@ const FastResultTable: React.FC<FastResultTableProps> = ({
       }
     }
   } else if (data.length > 0 && data[0].Pos && data[0].Driver) {
-    driversList = data.map(row => row.Driver);
+    driversList = data.map(row => readText(row, 'Driver'));
   } else if (data.length > 0) {
     driversList = data.map(row => {
       const values = Object.values(row);
@@ -714,17 +716,11 @@ const FastResultTable: React.FC<FastResultTableProps> = ({
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, alignItems: 'center' }}>
             {horizontalRows.map((row, rowIndex) => {
               // Вычисляем общую ширину ряда
-              const cardWidth = getHorizontalCardSize().width;
-              const gap = 8;
-              const totalRowWidth = row.cards.length * cardWidth + (row.cards.length - 1) * gap;
-
               // Получаем ширину контейнера с вертикальными плашками
               const verticalContainerWidth = top10Data.reduce((sum, _, idx) => {
                 return sum + getVerticalCardSize(idx + 1).width;
               }, 0) + (top10Data.length - 1) * 4; // 4px gap между вертикальными плашками
 
-              // Отступ слева, чтобы горизонтальные плашки начинались там же, где и вертикальные
-              const leftOffset = (verticalContainerWidth - totalRowWidth) / 2;
 
               return (
                 <Box

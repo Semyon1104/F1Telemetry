@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { API_BASE_URL } from '../../services/api';
 import {
   ComposedChart,
   Bar,
@@ -17,6 +18,7 @@ import {
 } from '@mui/material';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
 import { getDriverEmblem } from '../../utils/driverAssets';
+import type { ChartLabelProps } from '../../types/charts';
 
 // Единый шрифт для всего графика
 const CHART_FONT_FAMILY = "'Formula1-Bold_web_0'";
@@ -42,7 +44,7 @@ interface FastestLapData {
 
 interface BestLapsChartProps {
   bestLapsData: BestLapData[];
-  chartData: any[];
+  chartData: Array<{ lap: number } & Record<string, number | null>>;
   selectedDrivers: string[];
   colorPalette: string[];
   formatTime: (seconds: number) => string;
@@ -50,7 +52,7 @@ interface BestLapsChartProps {
   bestLapsSubMode: 'bars' | 'stars' | 'table';
   bestLapsTickDrivers?: string[];
   bestLapsTickTimes?: number[];
-  bestBarsDomain?: any;
+  bestBarsDomain?: [number, number] | ['auto', 'auto'];
   bestLapsUniqueTimes?: number[];
   bestLapNumByDriver?: Map<string, number>;
   raceTitle?: string;
@@ -73,13 +75,13 @@ const getLabelFontSize = (driverCount: number): number => {
 };
 
 // Кастомный рендерер для меток справа от бара
-const renderCustomizedLabel = (props: any) => {
-  const { x, y, width, height, value, driverCount } = props;
+const renderCustomizedLabel = (props: ChartLabelProps) => {
+  const { x = 0, y = 0, width = 0, height = 0, value, driverCount = 0 } = props;
   if (!value) return null;
 
   const offset = 8;
-  const labelX = x + width + offset;
-  const labelY = y + height / 2;
+  const labelX = Number(x) + Number(width) + offset;
+  const labelY = Number(y) + Number(height) / 2;
   const fontSize = getLabelFontSize(driverCount);
 
   return (
@@ -105,14 +107,10 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
   bestLapsData,
   chartData,
   selectedDrivers,
-  colorPalette,
   formatTime,
   yDomain,
   bestLapsSubMode,
-  bestLapsTickDrivers = [],
-  bestLapsTickTimes = [],
   bestBarsDomain = ['auto', 'auto'],
-  bestLapsUniqueTimes = [],
   bestLapNumByDriver = new Map(),
   raceTitle = '',
   year = '',
@@ -128,7 +126,7 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
         try {
           const raceKey = encodeURIComponent(raceTitle.split(' - ')[0]);
           const response = await fetch(
-            `http://localhost:8000/api/fastest-laps/${raceKey}?year=${year}&session=${sessionType || 'race'}`
+            `${API_BASE_URL}/api/fastest-laps/${raceKey}?year=${year}&session=${sessionType || 'race'}`
           );
           const data = await response.json();
           if (data.status === 'success') {
@@ -508,9 +506,9 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
                           <Typography variant="body2" fontWeight="bold" sx={{ fontFamily: CHART_FONT_FAMILY, mb: 0.5 }}>
                             LAP {label}
                           </Typography>
-                          {payload.map((entry: any, index: number) => (
+                          {payload.map((entry, index) => (
                             <Typography key={index} variant="body2" sx={{ color: entry.color, fontFamily: CHART_FONT_FAMILY }}>
-                              {entry.name}: {formatTime(entry.value)}
+                              {entry.name}: {formatTime(Number(entry.value ?? 0))}
                             </Typography>
                           ))}
                         </Box>
@@ -550,7 +548,7 @@ const BestLapsChart: React.FC<BestLapsChartProps> = ({
                         stroke={color}
                         strokeWidth={2}
                         strokeDasharray={isDash ? '5 5' : 'none'}
-                        dot={(dotProps: any) => {
+                        dot={(dotProps: { cx?: number; cy?: number; payload?: { lap?: number } }) => {
                           const lap = dotProps?.payload?.lap;
                           if (bestLapNum === undefined || lap !== bestLapNum) return null;
                           const { cx, cy } = dotProps;

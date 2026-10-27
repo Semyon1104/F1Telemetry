@@ -1,141 +1,144 @@
-import pandas as pd
-import os
-from typing import List, Dict, Tuple, Any
+from __future__ import annotations
+
+import logging
 import math
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 
-def time_to_seconds(time_str: str) -> float:
-    """Преобразование времени в секунды"""
+def time_to_seconds(value: object) -> float | None:
+    """Преобразует время круга в секунды."""
+    if value is None:
+        return None
+
+    text = str(value).strip()
+    if text in {"", "nan", "None", "NaT", "<NA>"}:
+        return None
+
     try:
-        time_str = str(time_str).strip()
-        if pd.isna(time_str) or time_str == '' or time_str == 'nan' or time_str == 'None':
-            return None
-
-        # Формат: 1.40.137 (минуты.секунды.миллисекунды)
-        if '.' in time_str:
-            parts = time_str.split('.')
-            if len(parts) == 3:  # формат м.сс.мс
-                minutes = int(parts[0])
-                seconds = int(parts[1])
-                milliseconds = int(parts[2])
-                return minutes * 60 + seconds + milliseconds / 1000
-            elif len(parts) == 2:  # формат сс.мс
-                return float(time_str)
-        elif ':' in time_str:
-            minutes, seconds = time_str.split(':')
+        if ":" in text:
+            minutes, seconds = text.split(":", maxsplit=1)
             return int(minutes) * 60 + float(seconds)
-        else:
-            return float(time_str)
-    except Exception as e:
+
+        parts = text.split(".")
+        if len(parts) == 3:
+            minutes = int(parts[0])
+            seconds = int(parts[1])
+            milliseconds = int(parts[2])
+            return minutes * 60 + seconds + milliseconds / 1000
+        return float(text)
+    except (TypeError, ValueError):
         return None
 
 
-def clean_nan(data):
-    """Рекурсивно заменяет NaN на None для JSON сериализации"""
-    if isinstance(data, dict):
-        return {key: clean_nan(value) for key, value in data.items()}
-    elif isinstance(data, list):
-        return [clean_nan(item) for item in data]
-    elif isinstance(data, float) and math.isnan(data):
+def clean_nan(value: Any) -> Any:
+    """Рекурсивно заменяет NaN/NA на None для JSON-сериализации."""
+    if isinstance(value, dict):
+        return {key: clean_nan(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [clean_nan(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(clean_nan(item) for item in value)
+    if isinstance(value, float) and math.isnan(value):
         return None
-    elif isinstance(data, pd._libs.missing.NAType):
+    if value is pd.NA or value is pd.NaT:
         return None
-    else:
-        return data
+    return value
 
 
 class DataProcessor:
-    def __init__(self, file_path: str):
-        self.file_path = file_path
-        self.df = None
-        self.drivers = []
-        self.laps = []
-        self.lap_times = {}
-        self.load_data()
+    def __init__(self, file_path: str | Path) -> None:
+        self.file_path = Path(file_path)
+        self.drivers: list[str] = []
+        self.laps: list[int] = []
+        self.lap_times: dict[str, list[float | None]] = {}
+        self._load_data()
 
-    def load_data(self):
-        """Загрузка и обработка данных"""
-        try:
-            # Чтение файла
-            df = pd.read_csv(self.file_path, sep=';', header=None, encoding='utf-8-sig')
+    def _load_data(self) -> None:
+        dataframe = pd.read_csv(
+            self.file_path,
+            sep=";",
+            header=None,
+            encoding="utf-8-sig",
+        )
+        if dataframe.empty:
+            raise ValueError(f"Файл телеметрии пуст: {self.file_path}")
 
-            print(f"Прочитано строк: {len(df)}, колонок: {len(df.columns)}")
+        self.drivers = [
+            str(driver).strip()
+            for driver in dataframe.iloc[0, 1:].tolist()
+            if not pd.isna(driver)
+        ]
+        times_data: dict[str, list[float | None]] = {
+            driver: [] for driver in self.drivers
+        }
+        laps: list[int] = []
 
-            # Имена гонщиков
-            self.drivers = df.iloc[0, 1:].tolist()
-            print(f"Гонщики: {self.drivers}")
+        for row_index in range(1, len(dataframe)):
+            lap_value = dataframe.iloc[row_index, 0]
+            if pd.isna(lap_value):
+                continue
+            try:
+                lap_number = int(float(lap_value))
+            except (TypeError, ValueError):
+                continue
 
-            # Сбор данных
-            laps = []
-            times_data = {driver: [] for driver in self.drivers}
+            laps.append(lap_number)
+            for column_index, driver in enumerate(self.drivers):
+                value_index = column_index + 1
+                if value_index >= len(dataframe.columns):
+                    times_data[driver].append(None)
+                    continue
+                times_data[driver].append(
+                    time_to_seconds(dataframe.iloc[row_index, value_index])
+                )
 
-            for row_idx in range(1, len(df)):
-                # Номер круга
-                lap_num = df.iloc[row_idx, 0]
-                if pd.notna(lap_num):
-                    try:
-                        lap_num = int(float(lap_num))
-                        laps.append(lap_num)
-                    except:
-                        continue
+        self.laps = laps
+        self.lap_times = times_data
+        logger.info(
+            "Loaded telemetry: %s drivers, %s laps (%s)",
+            len(self.drivers),
+            len(self.laps),
+            self.file_path.name,
+        )
 
-                    # Времена для каждого гонщика
-                    for col_idx, driver in enumerate(self.drivers):
-                        time_val = df.iloc[row_idx, col_idx + 1]
-                        seconds = time_to_seconds(time_val)
-                        times_data[driver].append(seconds)
+    def get_race_data(self) -> dict[str, object]:
+        return clean_nan(
+            {
+                "laps": self.laps,
+                "drivers": self.drivers,
+                "lap_times": self.lap_times,
+            }
+        )
 
-            self.laps = laps
-            self.lap_times = times_data
-
-            print(f"Загружено кругов: {len(self.laps)}")
-            print(f"Первый круг: {self.laps[0] if self.laps else 'нет'}")
-            print(f"Последний круг: {self.laps[-1] if self.laps else 'нет'}")
-
-        except Exception as e:
-            print(f"Ошибка загрузки данных: {str(e)}")
-            import traceback
-            traceback.print_exc()
-            raise Exception(f"Ошибка загрузки данных: {str(e)}")
-
-    def get_race_data(self) -> Dict:
-        """Получить все данные"""
-        return clean_nan({
-            "laps": self.laps,
-            "drivers": self.drivers,
-            "lap_times": self.lap_times
-        })
-
-    def get_drivers_info(self) -> List[Dict]:
-        """Получить информацию о гонщиках"""
-        drivers_info = []
+    def get_drivers_info(self) -> list[dict[str, object]]:
+        drivers_info: list[dict[str, object]] = []
         for driver in self.drivers:
-            times = [t for t in self.lap_times[driver] if t is not None]
-            if times:
-                best_time = min(times)
-                best_lap_index = self.lap_times[driver].index(best_time)
-                best_lap = self.laps[best_lap_index] if best_lap_index < len(self.laps) else None
-                drivers_info.append({
-                    "name": driver,
-                    "best_lap": best_lap,
-                    "best_time": best_time
-                })
-            else:
-                drivers_info.append({
-                    "name": driver,
-                    "best_lap": None,
-                    "best_time": None
-                })
-        result = [d for d in drivers_info if d["best_time"] is not None]
-        result.sort(key=lambda x: x["best_time"])
+            times = [time for time in self.lap_times[driver] if time is not None]
+            if not times:
+                drivers_info.append({"name": driver, "best_lap": None, "best_time": None})
+                continue
+
+            best_time = min(times)
+            best_lap_index = self.lap_times[driver].index(best_time)
+            best_lap = self.laps[best_lap_index] if best_lap_index < len(self.laps) else None
+            drivers_info.append(
+                {"name": driver, "best_lap": best_lap, "best_time": best_time}
+            )
+
+        result = [driver for driver in drivers_info if driver["best_time"] is not None]
+        result.sort(key=lambda driver: float(driver["best_time"]))
         return clean_nan(result)
 
-    def get_selected_drivers_data(self, selected_drivers: List[str]) -> Dict:
-        """Получить данные для выбранных гонщиков"""
-        result = {"laps": self.laps}
+    def get_selected_drivers_data(self, selected_drivers: list[str]) -> dict[str, object]:
+        result: dict[str, object] = {"laps": self.laps}
         for driver in selected_drivers:
             if driver in self.lap_times:
                 result[driver] = self.lap_times[driver]
             else:
-                print(f"Предупреждение: гонщик {driver} не найден")
+                logger.warning("Unknown driver requested: %s", driver)
         return clean_nan(result)

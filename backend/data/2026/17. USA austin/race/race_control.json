@@ -1,0 +1,14 @@
+{
+  "intervals": [
+    {
+      "type": "VSC",
+      "start_lap": 2,
+      "end_lap": 2
+    },
+    {
+      "type": "VSC",
+      "start_lap": 51,
+      "end_lap": 53
+    }
+  ]
+}

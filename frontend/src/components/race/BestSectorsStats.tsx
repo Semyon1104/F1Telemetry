@@ -1,11 +1,14 @@
 // src/components/race/BestSectorsStats.tsx
-import React, { useState, useEffect, useMemo } from 'react';
+import { API_BASE_URL } from '../../services/api';
+import React, { useCallback, useState, useEffect, useMemo } from 'react';
 import {
   Box,
   Typography,
   CircularProgress,
 } from '@mui/material';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
+import type { DataRow } from '../../types/data';
+import { readInteger, readText } from '../../utils/dataRow';
 
 const TYPOGRAPHY = {
   family: {
@@ -36,6 +39,18 @@ const TYPOGRAPHY = {
   }
 };
 
+interface DominationStat {
+  driverCode: string;
+  s1: number;
+  s2: number;
+  s3: number;
+  lap: number;
+  s1Formatted: string;
+  s2Formatted: string;
+  s3Formatted: string;
+  lapFormatted: string;
+}
+
 interface BestSectorsStatsProps {
   raceTitle?: string;
   year?: string;
@@ -45,7 +60,7 @@ interface BestSectorsStatsProps {
   isLoading?: boolean;
 }
 
-const timeToSeconds = (timeVal: string | number | null | undefined): number | null => {
+const timeToSeconds = (timeVal: unknown): number | null => {
   if (timeVal === undefined || timeVal === null || timeVal === '') return null;
   if (typeof timeVal === 'number') return timeVal;
   const timeStr = String(timeVal).trim();
@@ -103,11 +118,11 @@ const BestSectorsStats: React.FC<BestSectorsStatsProps> = ({
   dataSource,
   isLoading: externalLoading,
 }) => {
-  const [sectorData, setSectorData] = useState<any[]>([]);
+  const [sectorData, setSectorData] = useState<DataRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const getCsvUrl = () => {
+  const getCsvUrl = useCallback(() => {
     if (!raceTitle || !year) return null;
     const raceKey = encodeURIComponent(raceTitle.split(' - ')[0]);
     let apiSession = sessionType;
@@ -115,8 +130,8 @@ const BestSectorsStats: React.FC<BestSectorsStatsProps> = ({
       if (sessionType === 'race') apiSession = 'qualifying';
       else if (sessionType === 'sprint') apiSession = 'sprint_qualifying';
     }
-    return `http://localhost:8000/api/sector-analysis/${raceKey}?year=${year}&session=${apiSession}`;
-  };
+    return `${API_BASE_URL}/api/sector-analysis/${raceKey}?year=${year}&session=${apiSession}`;
+  }, [raceTitle, year, sessionType, dataSource]);
 
   useEffect(() => {
     const loadData = async () => {
@@ -142,9 +157,9 @@ const BestSectorsStats: React.FC<BestSectorsStatsProps> = ({
       }
     };
     loadData();
-  }, [raceTitle, year, sessionType, dataSource]);
+  }, [getCsvUrl]);
 
-  const dominationStats = useMemo(() => {
+  const dominationStats = useMemo<DominationStat[]>(() => {
     if (!sectorData.length || !selectedDrivers.length) return [];
 
     const selectedFullNames = selectedDrivers
@@ -152,7 +167,7 @@ const BestSectorsStats: React.FC<BestSectorsStatsProps> = ({
       .filter(Boolean);
 
     const filteredData = sectorData.filter(row => {
-      const driverName = row.Driver;
+      const driverName = readText(row, 'Driver');
       return driverName && selectedFullNames.includes(driverName);
     });
 
@@ -161,11 +176,11 @@ const BestSectorsStats: React.FC<BestSectorsStatsProps> = ({
     const driversData: Record<string, Map<number, { s1: number | null; s2: number | null; s3: number | null; lapTime: number | null }>> = {};
 
     for (const row of filteredData) {
-      const fullName = row.Driver;
+      const fullName = readText(row, 'Driver');
       const driverCode = fullNameToCode[fullName];
       if (!driverCode) continue;
-      const lapNum = parseInt(row.Lap, 10);
-      if (isNaN(lapNum)) continue;
+      const lapNum = readInteger(row, 'Lap');
+      if (lapNum <= 0) continue;
       if (!driversData[driverCode]) driversData[driverCode] = new Map();
       const s1 = timeToSeconds(row.Col_1);
       const s2 = timeToSeconds(row.Col_3);
@@ -243,7 +258,7 @@ const BestSectorsStats: React.FC<BestSectorsStatsProps> = ({
 
   const bestPerMetric = useMemo(() => {
     if (!dominationStats.length) return [];
-    const metrics = [
+    const metrics: { key: 's1' | 's2' | 's3' | 'lap'; label: string }[] = [
       { key: 's1', label: 'SECTOR 1' },
       { key: 's2', label: 'SECTOR 2' },
       { key: 's3', label: 'SECTOR 3' },
@@ -279,10 +294,8 @@ const BestSectorsStats: React.FC<BestSectorsStatsProps> = ({
   };
 
   const renderTable = (
-    title: string | null,
     headers: string[],
-    rows: { cells: React.ReactNode[]; driverCode?: string }[],
-    alignRight: boolean[] = []
+    rows: { cells: React.ReactNode[]; driverCode?: string | null }[]
   ) => {
     const gridTemplate = getGridTemplate(headers.length);
     const gap = 4;
@@ -393,7 +406,7 @@ const BestSectorsStats: React.FC<BestSectorsStatsProps> = ({
         </Typography>
         {sectorData.length > 0 && (
           <Typography variant="caption" sx={{ mt: 1, display: 'block', fontFamily: TYPOGRAPHY.family.primary }}>
-            Загружено {sectorData.length} записей. Доступные гонщики: {Array.from(new Set(sectorData.map(r => r.Driver))).join(', ')}
+            Загружено {sectorData.length} записей. Доступные гонщики: {Array.from(new Set(sectorData.map(r => readText(r, 'Driver')))).join(', ')}
           </Typography>
         )}
       </Box>
@@ -420,8 +433,8 @@ const BestSectorsStats: React.FC<BestSectorsStatsProps> = ({
 
   return (
     <Box>
-      {renderTable(null, fullTableHeaders, fullTableRows, [])}
-      {renderTable('BEST DOMINATOR', bestPerMetricHeaders, bestPerMetricRows, [])}
+      {renderTable(fullTableHeaders, fullTableRows)}
+      {renderTable(bestPerMetricHeaders, bestPerMetricRows)}
 
       <Box sx={{ mt: 2, pt: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Typography sx={{ color: '#aaa', fontSize: '0.5rem', fontFamily: TYPOGRAPHY.family.primary }}>

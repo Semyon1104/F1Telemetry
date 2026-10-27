@@ -1,21 +1,21 @@
 // src/components/race/BestSectorsTable.tsx
-import React, { useState, useEffect, useRef } from 'react';
+import { API_BASE_URL } from '../../services/api';
+import React, { useState, useEffect } from 'react';
 import {
   Box,
   Paper,
   Typography,
   CircularProgress,
   Button,
-  Grid,
   Switch,
   FormControlLabel,
-  Stack,
   ToggleButton,
   ToggleButtonGroup
 } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
-import { handleExportPNG } from '../utils/exportUtils';
 import { getDriverColor, getTextColor } from '../utils/driverColors';
+import type { DataRow } from '../../types/data';
+import { readInteger, readText } from '../../utils/dataRow';
 
 const TYPOGRAPHY = {
   family: {
@@ -68,7 +68,7 @@ const getDriverShortName = (driverName: string): string => {
   return lastName.slice(0, 3).toUpperCase();
 };
 
-const formatSectorTime = (time: any): string => {
+const formatSectorTime = (time: unknown): string => {
   if (!time && time !== 0) return '-';
   const timeStr = String(time);
   if (timeStr.includes(':')) return timeStr;
@@ -79,7 +79,7 @@ const formatSectorTime = (time: any): string => {
   return timeStr;
 };
 
-const timeToSeconds = (time: any): number => {
+const timeToSeconds = (time: unknown): number => {
   if (!time || time === '-' || time === null || time === undefined) return 0;
 
   if (typeof time === 'number') {
@@ -120,9 +120,8 @@ const BestSectorsTable: React.FC<BestSectorsTableProps> = ({
   loading,
   onRefresh
 }) => {
-  const [sectorData, setSectorData] = useState<any[]>([]);
+  const [sectorData, setSectorData] = useState<DataRow[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const tableRef = useRef<HTMLDivElement>(null);
   const [displayMode, setDisplayMode] = useState<'time' | 'gap'>('time');
   const [gapMode, setGapMode] = useState<'leader' | 'previous'>('leader');
 
@@ -133,7 +132,7 @@ const BestSectorsTable: React.FC<BestSectorsTableProps> = ({
       try {
         const raceKey = encodeURIComponent(raceTitle.split(' - ')[0]);
         const response = await fetch(
-          `http://localhost:8000/api/best-sectors/${raceKey}?year=${year}&session=${sessionType}`
+          `${API_BASE_URL}/api/best-sectors/${raceKey}?year=${year}&session=${sessionType}`
         );
         const data = await response.json();
         if (data.status === 'success') {
@@ -148,25 +147,23 @@ const BestSectorsTable: React.FC<BestSectorsTableProps> = ({
     loadData();
   }, [raceTitle, year, sessionType]);
 
-  const onExport = () => handleExportPNG(tableRef, 'best-sectors', undefined, 'Лучшие сектора');
-
   const sector1Data = sectorData.filter(item => String(item.Sector) === '1');
   const sector2Data = sectorData.filter(item => String(item.Sector) === '2');
   const sector3Data = sectorData.filter(item => String(item.Sector) === '3');
 
-  const getPositionGaps = (sectorDataArr: any[]) => {
+  const getPositionGaps = (sectorDataArr: DataRow[]) => {
     const gaps: { [key: number]: number } = {};
     if (!sectorDataArr || sectorDataArr.length === 0) return gaps;
 
-    const sortedDrivers = [...sectorDataArr].sort((a, b) => (a.Pos || 0) - (b.Pos || 0));
+    const sortedDrivers = [...sectorDataArr].sort((a, b) => readInteger(a, 'Pos') - readInteger(b, 'Pos'));
 
     if (gapMode === 'leader') {
       const leaderTime = timeToSeconds(sortedDrivers[0]?.Time);
       if (leaderTime && leaderTime > 0) {
         for (const driver of sortedDrivers) {
           const driverTime = timeToSeconds(driver.Time);
-          if (driver.Pos !== 1 && driverTime && driverTime > 0) {
-            gaps[driver.Pos] = driverTime - leaderTime;
+          if (readInteger(driver, 'Pos') !== 1 && driverTime && driverTime > 0) {
+            gaps[readInteger(driver, 'Pos')] = driverTime - leaderTime;
           }
         }
       }
@@ -176,14 +173,14 @@ const BestSectorsTable: React.FC<BestSectorsTableProps> = ({
         const current = sortedDrivers[i];
         const currentTime = timeToSeconds(current.Time);
         if (currentTime === 0) {
-          gaps[current.Pos] = 0;
+          gaps[readInteger(current, 'Pos')] = 0;
           continue;
         }
         if (i === 0 || lastValidTime === null) {
-          gaps[current.Pos] = 0;
+          gaps[readInteger(current, 'Pos')] = 0;
           lastValidTime = currentTime;
         } else {
-          gaps[current.Pos] = currentTime - lastValidTime;
+          gaps[readInteger(current, 'Pos')] = currentTime - lastValidTime;
           lastValidTime = currentTime;
         }
       }
@@ -238,29 +235,6 @@ const BestSectorsTable: React.FC<BestSectorsTableProps> = ({
     );
   }
 
-  const bestSector1 = sector1Data[0];
-  const bestSector2 = sector2Data[0];
-  const bestSector3 = sector3Data[0];
-
-  const bestTimes = {
-    1: bestSector1?.Time ? parseFloat(bestSector1.Time) : Infinity,
-    2: bestSector2?.Time ? parseFloat(bestSector2.Time) : Infinity,
-    3: bestSector3?.Time ? parseFloat(bestSector3.Time) : Infinity,
-  };
-  let bestSectorNum = 1;
-  let bestValue = bestTimes[1];
-  for (let i = 2; i <= 3; i++) {
-    if (bestTimes[i] < bestValue) {
-      bestValue = bestTimes[i];
-      bestSectorNum = i;
-    }
-  }
-
-  const bestDriverCode = bestSectorNum === 1 ? getDriverCode(bestSector1?.Driver) :
-                         bestSectorNum === 2 ? getDriverCode(bestSector2?.Driver) :
-                         getDriverCode(bestSector3?.Driver);
-  const bestColor = bestDriverCode ? getDriverColor(bestDriverCode, year || '2026') : '#888';
-
   // Определяем колонки в зависимости от режима отображения
   const getGridColumns = () => {
     if (displayMode === 'time') {
@@ -269,7 +243,7 @@ const BestSectorsTable: React.FC<BestSectorsTableProps> = ({
     return '30px 130px 1fr 70px';
   };
 
-  const SectorTable = ({ data, title, sectorGaps }: { data: any[], title: string, sectorGaps: Record<number, number> }) => (
+  const SectorTable = ({ data, title, sectorGaps }: { data: DataRow[], title: string, sectorGaps: Record<number, number> }) => (
     <Box sx={{ flex: 1, minWidth: 250 }}>
       <Typography variant="subtitle1" sx={{ mb: 1, textAlign: 'center', fontWeight: 700, color: 'black', fontFamily: TYPOGRAPHY.family.accent }}>
         {title}
@@ -284,11 +258,11 @@ const BestSectorsTable: React.FC<BestSectorsTableProps> = ({
           )}
         </Box>
         {data.map((row, idx) => {
-          const driverCode = getDriverCode(row.Driver);
+          const driverCode = getDriverCode(readText(row, 'Driver'));
           const bgColor = getDriverColor(driverCode, year || '2026');
           const textColor = getTextColor(bgColor);
           const isBest = idx === 0;
-          const gap = sectorGaps[row.Pos];
+          const gap = sectorGaps[readInteger(row, 'Pos')];
 
           return (
             <Box key={idx} sx={{
@@ -300,19 +274,19 @@ const BestSectorsTable: React.FC<BestSectorsTableProps> = ({
               borderBottom: idx === data.length - 1 ? 'none' : '1px solid black',
               background: `linear-gradient(90deg, ${bgColor}cc 0%, ${bgColor} 60%, ${bgColor} 60%, ${bgColor}ff 100%)`,
             }}>
-              <Typography sx={{ fontWeight: isBest ? 'bold' : 'normal', color: textColor, fontFamily: TYPOGRAPHY.family.primary }}>{row.Pos}</Typography>
-              <Typography sx={{ fontWeight: isBest ? 'bold' : 'normal', color: textColor, fontFamily: TYPOGRAPHY.family.primary }}>{getDriverShortName(row.Driver)}</Typography>
+              <Typography sx={{ fontWeight: isBest ? 'bold' : 'normal', color: textColor, fontFamily: TYPOGRAPHY.family.primary }}>{readText(row, 'Pos')}</Typography>
+              <Typography sx={{ fontWeight: isBest ? 'bold' : 'normal', color: textColor, fontFamily: TYPOGRAPHY.family.primary }}>{getDriverShortName(readText(row, 'Driver'))}</Typography>
               <Typography sx={{ fontWeight: isBest ? 'bold' : 'normal', color: textColor, textAlign: 'center', fontFamily: TYPOGRAPHY.family.primary }}>{formatSectorTime(row.Time)}</Typography>
               {displayMode === 'gap' && (
-                <Box sx={{ textAlign: 'center', bgcolor: getGapBgColor(row.Pos, sectorGaps), py: 0.3, borderRadius: 1.5, mx: 0.5 }}>
+                <Box sx={{ textAlign: 'center', bgcolor: getGapBgColor(readInteger(row, 'Pos'), sectorGaps), py: 0.3, borderRadius: 1.5, mx: 0.5 }}>
                   <Typography sx={{
                     fontSize: '0.7rem',
                     fontWeight: TYPOGRAPHY.weight.gap,
                     fontFamily: TYPOGRAPHY.family.mono,
-                    color: getGapColor(row.Pos, sectorGaps),
+                    color: getGapColor(readInteger(row, 'Pos'), sectorGaps),
 
                   }}>
-                    {row.Pos === 1 ? '—' : (gap ? formatGap(gap) : '-')}
+                    {readInteger(row, 'Pos') === 1 ? '—' : (gap ? formatGap(gap) : '-')}
                   </Typography>
                 </Box>
               )}

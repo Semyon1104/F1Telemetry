@@ -89,7 +89,7 @@ export const driverCodeToFullName: Record<string, string> = {
   'BOT': 'Valtteri BOTTAS',
 };
 
-export const getDriverColor = (driver: string, year?: string, raceKey?: string): string => {
+export const getDriverColor = (driver: string, year?: string): string => {
   if (!year) return defaultColors[driver] || '#8884d8';
 
   if (year === '2024') {

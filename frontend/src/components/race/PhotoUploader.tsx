@@ -1,8 +1,8 @@
 // src/components/race/PhotoUploader.tsx
-import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { Box, Typography, Paper, CircularProgress, Alert, Button } from '@mui/material';
+import { API_BASE_URL } from '../../services/api';
+import React, { useState, useCallback } from 'react';
+import { Typography, Paper, CircularProgress, Alert, Button } from '@mui/material';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
-import ContentPasteIcon from '@mui/icons-material/ContentPaste';
 
 interface PhotoUploaderProps {
   driverCode: string;
@@ -14,15 +14,8 @@ const PhotoUploader: React.FC<PhotoUploaderProps> = ({ driverCode, onUploadCompl
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const [pasteSupported, setPasteSupported] = useState(true);
-  const pasteInputRef = useRef<HTMLInputElement>(null);
 
-  // Проверяем поддержку clipboard API
-  useEffect(() => {
-    setPasteSupported(!!navigator.clipboard?.read);
-  }, []);
-
-  const uploadPhoto = async (file: File) => {
+  const uploadPhoto = useCallback(async (file: File) => {
     setUploading(true);
     setError(null);
     setSuccess(false);
@@ -32,7 +25,7 @@ const PhotoUploader: React.FC<PhotoUploaderProps> = ({ driverCode, onUploadCompl
     formData.append('driverCode', driverCode);
 
     try {
-      const response = await fetch('http://localhost:8000/api/upload-driver-photo', {
+      const response = await fetch(`${API_BASE_URL}/api/upload-driver-photo`, {
         method: 'POST',
         body: formData
       });
@@ -46,12 +39,12 @@ const PhotoUploader: React.FC<PhotoUploaderProps> = ({ driverCode, onUploadCompl
       } else {
         setError(data.message || 'Ошибка загрузки');
       }
-    } catch (err) {
+    } catch {
       setError('Ошибка соединения с сервером');
     } finally {
       setUploading(false);
     }
-  };
+  }, [driverCode, onUploadComplete]);
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -85,7 +78,7 @@ const PhotoUploader: React.FC<PhotoUploaderProps> = ({ driverCode, onUploadCompl
     }
 
     await uploadPhoto(file);
-  }, [driverCode]);
+  }, [uploadPhoto]);
 
   const handleFileSelect = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -98,7 +91,7 @@ const PhotoUploader: React.FC<PhotoUploaderProps> = ({ driverCode, onUploadCompl
     }
 
     await uploadPhoto(file);
-  }, [driverCode]);
+  }, [uploadPhoto]);
 
   // Обработка вставки из буфера обмена
   const handlePaste = useCallback(async (e: React.ClipboardEvent) => {
@@ -120,7 +113,7 @@ const PhotoUploader: React.FC<PhotoUploaderProps> = ({ driverCode, onUploadCompl
         break;
       }
     }
-  }, [driverCode]);
+  }, [uploadPhoto]);
 
   return (
     <Paper
@@ -168,13 +161,13 @@ const PhotoUploader: React.FC<PhotoUploaderProps> = ({ driverCode, onUploadCompl
       </Typography>
 
       {error && (
-        <Alert severity="error" sx={{ mt: 1 }} size="small">
+        <Alert severity="error" sx={{ mt: 1 }}>
           {error}
         </Alert>
       )}
 
       {success && (
-        <Alert severity="success" sx={{ mt: 1 }} size="small">
+        <Alert severity="success" sx={{ mt: 1 }}>
           Фото загружено!
         </Alert>
       )}
